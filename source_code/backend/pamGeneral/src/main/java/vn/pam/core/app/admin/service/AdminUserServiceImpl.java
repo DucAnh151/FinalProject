@@ -1,0 +1,212 @@
+package vn.pam.core.app.admin.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.pam.common.constant.AppStatus;
+import vn.pam.common.constant.BusinessRule;
+import vn.pam.common.exception.BusinessException;
+import vn.pam.common.model.PatchBody;
+import vn.pam.core.app.admin.mapper.AdminMapper;
+import vn.pam.core.app.admin.model.*;
+import vn.pam.core.app.booking.repo.BookingRepo;
+import vn.pam.core.app.booking.repo.BookingSeatRepo;
+import vn.pam.core.app.notification.repo.NotificationRepo;
+import vn.pam.core.app.payment.repo.PaymentRepo;
+import vn.pam.core.app.payment.repo.RefundRepo;
+import vn.pam.core.app.review.repo.ReviewRepo;
+import vn.pam.core.app.ticket.repo.TicketRepo;
+import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
+import vn.pam.core.app.user.entity.User;
+import vn.pam.core.app.user.repo.UserRepo;
+import vn.pam.core.app.wallet.model.WalletBalanceSdo;
+import vn.pam.core.app.wallet.repo.WalletTransactionRepo;
+import vn.pam.core.app.wallet.service.WalletService;
+
+import java.util.List;
+import java.util.Set;
+
+import static vn.pam.common.util.TextUtil.isBlank;
+import static vn.pam.common.util.TextUtil.trimToNull;
+
+@Service
+@RequiredArgsConstructor
+public class AdminUserServiceImpl implements AdminUserService {
+
+    private static final Set<String> MANAGEABLE_ROLES = Set.of(AppStatus.Role.CUSTOMER, AppStatus.Role.DRIVER);
+    private static final List<String> ACTIVE_BOOKING_STATUSES = List.of(AppStatus.Booking.PENDING, AppStatus.Booking.CONFIRMED);
+    private static final String USER_NOT_FOUND = "Không tìm thấy user";
+    private static final String DUPLICATE = "SĐT hoặc email đã tồn tại";
+
+    private final UserRepo userRepo;
+    private final BookingRepo bookingRepo;
+    private final BookingSeatRepo bookingSeatRepo;
+    private final TicketRepo ticketRepo;
+    private final PaymentRepo paymentRepo;
+    private final RefundRepo refundRepo;
+    private final ReviewRepo reviewRepo;
+    private final NotificationRepo notificationRepo;
+    private final WalletTransactionRepo walletTransactionRepo;
+    private final TripSeatStatusRepo tripSeatStatusRepo;
+    private final WalletService walletService;
+    private final PasswordEncoder passwordEncoder;
+    private final AdminMapper adminMapper;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdminUserSdo> list(String role) {
+        List<User> users = isBlank(role) ? userRepo.findAllByOrderByIdAsc() : userRepo.findByRoleOrderByIdAsc(role);
+        return users.stream().map(adminMapper::toUser).toList();
+    }
+
+    @Override
+    @Transactional
+    public AdminUserSdo create(AdminUserSdi sdi) {
+        if (isBlank(sdi.fullName())) {
+            throw BusinessException.badRequest("Họ tên là bắt buộc");
+        }
+        String phone = trimToNull(sdi.phone());
+        String email = trimToNull(sdi.email());
+        if (phone == null && email == null) {
+            throw BusinessException.badRequest("Cần SĐT hoặc email");
+        }
+        if (sdi.password() == null || sdi.password().length() < BusinessRule.MIN_PASSWORD_LENGTH) {
+            throw BusinessException.badRequest("Mật khẩu tối thiểu 6 ký tự");
+        }
+        String role = isBlank(sdi.role()) ? AppStatus.Role.CUSTOMER : sdi.role();
+        assertManageableRole(role);
+        if ((phone != null && userRepo.existsByPhoneNumber(phone)) || (email != null && userRepo.existsByEmail(email))) {
+            throw BusinessException.conflict(DUPLICATE);
+        }
+
+        User user = new User();
+        user.setFullName(sdi.fullName().trim());
+        user.setPhoneNumber(phone);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(sdi.password()));
+        user.setRole(role);
+        userRepo.save(user);
+        return adminMapper.toUserBasic(user, true);
+    }
+
+    @Override
+    @Transactional
+    public AdminUserSdo update(Long userId, PatchBody body) {
+        User user = requireManageable(userId);
+        if (body.has("fullName")) {
+            String fullName = trimToNull(body.getString("fullName"));
+            if (fullName == null) {
+                throw BusinessException.badRequest("Họ tên là bắt buộc");
+            }
+            user.setFullName(fullName);
+        }
+        if (body.has("phone")) {
+            String phone = trimToNull(body.getString("phone"));
+            if (phone != null && userRepo.existsByPhoneNumberAndIdNot(phone, userId)) {
+                throw BusinessException.conflict(DUPLICATE);
+            }
+            user.setPhoneNumber(phone);
+        }
+        if (body.has("email")) {
+            String email = trimToNull(body.getString("email"));
+            if (email != null && userRepo.existsByEmailAndIdNot(email, userId)) {
+                throw BusinessException.conflict(DUPLICATE);
+            }
+            user.setEmail(email);
+        }
+        if (user.getPhoneNumber() == null && user.getEmail() == null) {
+            throw BusinessException.badRequest("Cần SĐT hoặc email");
+        }
+        if (body.has("isActive")) {
+            user.setIsActive(Boolean.TRUE.equals(body.getBoolean("isActive")));
+        }
+        return adminMapper.toUserBasic(user, false);
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(Long userId, String newPassword) {
+        if (newPassword == null || newPassword.length() < BusinessRule.MIN_PASSWORD_LENGTH) {
+            throw BusinessException.badRequest("Mật khẩu tối thiểu 6 ký tự");
+        }
+        requireManageable(userId).setPasswordHash(passwordEncoder.encode(newPassword));
+    }
+
+    @Override
+    @Transactional
+    public UserRoleSdo changeRole(Long userId, String role) {
+        assertManageableRole(role);
+        User user = requireManageable(userId);
+        user.setRole(role);
+        return new UserRoleSdo(user.getId(), user.getRole());
+    }
+
+    @Override
+    @Transactional
+    public WalletBalanceSdo topup(Long userId, Long amount) {
+        if (amount == null || amount <= 0) {
+            throw BusinessException.badRequest("Số tiền không hợp lệ");
+        }
+        requireManageable(userId);
+        User user = walletService.topup(userId, amount, "Admin nạp hộ");
+        return new WalletBalanceSdo(null, user.balance(), user.tier(), null);
+    }
+
+    @Override
+    @Transactional
+    public UserTierSdo upgradeVip(Long userId) {
+        User user = requireManageable(userId);
+        user.setLoyaltyTier(AppStatus.Loyalty.VIP);
+        return new UserTierSdo(user.getId(), user.getLoyaltyTier());
+    }
+
+    @Override
+    @Transactional
+    public void delete(Long userId) {
+        User target = userRepo.findById(userId).orElseThrow(() -> BusinessException.notFound(USER_NOT_FOUND));
+        if (AppStatus.Role.ADMIN.equals(target.getRole())) {
+            throw BusinessException.forbidden("Không thể xóa tài khoản ADMIN");
+        }
+        if (!AppStatus.Role.CUSTOMER.equals(target.getRole())) {
+            throw BusinessException.badRequest("Chỉ có thể xóa tài khoản CUSTOMER");
+        }
+        long active = bookingRepo.countByUserIdAndStatusIn(userId, ACTIVE_BOOKING_STATUSES);
+        if (active > 0) {
+            throw BusinessException.conflict("Không thể xóa: user còn " + active + " đơn đặt vé đang hoạt động");
+        }
+
+        // Xoá theo thứ tự khoá ngoại
+        notificationRepo.deleteByUserId(userId);
+        walletTransactionRepo.deleteByUserId(userId);
+        reviewRepo.deleteByUserId(userId);
+        tripSeatStatusRepo.deleteByLockedByUserId(userId);
+        List<Long> bookingIds = bookingRepo.findIdsByUserId(userId);
+        if (!bookingIds.isEmpty()) {
+            ticketRepo.deleteByBookingIdIn(bookingIds);
+            bookingSeatRepo.deleteByBookingIdIn(bookingIds);
+            List<Long> paymentIds = paymentRepo.findIdsByBookingIdIn(bookingIds);
+            if (!paymentIds.isEmpty()) {
+                refundRepo.deleteByPaymentIdIn(paymentIds);
+            }
+            paymentRepo.deleteByBookingIdIn(bookingIds);
+            bookingRepo.deleteByUserId(userId);
+        }
+        userRepo.delete(target);
+    }
+
+    /** BR-14: không cho admin sửa tài khoản ADMIN khác. */
+    private User requireManageable(Long userId) {
+        User user = userRepo.findById(userId).orElseThrow(() -> BusinessException.notFound(USER_NOT_FOUND));
+        if (AppStatus.Role.ADMIN.equals(user.getRole())) {
+            throw BusinessException.forbidden("Không thể thao tác trên tài khoản ADMIN");
+        }
+        return user;
+    }
+
+    private static void assertManageableRole(String role) {
+        if (!MANAGEABLE_ROLES.contains(role)) {
+            throw BusinessException.badRequest("Role không hợp lệ");
+        }
+    }
+}

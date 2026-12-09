@@ -12,8 +12,8 @@ BẮT BUỘC review khi:
 - Trước khi merge PR.
 
 Trước khi xin review:
-- Backend: `node --check` sạch trên file vừa sửa.
-- Frontend: `npm run dev` / `npm run build` trong `frontend/` không lỏi.
+- Backend: `mvn -B -q compile` (hoặc `mvn -B -DskipTests package`) trong `source_code/backend` sạch, với `JAVA_HOME` = JDK 21.
+- Frontend: `npm run build` trong `source_code/frontend` không lỗi.
 - Đã giải quyết hết conflict; branch đã update với target branch.
 
 (Dự án không có CI — không có check tự động nào chặn merge.)
@@ -26,9 +26,9 @@ Trước khi xin review:
 - [ ] Không lồng quá sâu (>4 cấp).
 - [ ] Lỗi được xử lý rõ ràng.
 - [ ] Không hard-code secret/credential.
-- [ ] Không có `console.log`/lệnh debug bỏ sót.
+- [ ] Không có `console.log` / `System.out.println` / lệnh debug bỏ sót.
 - [ ] Comment (nếu có) nêu "tại sao", tham chiếu mã BR khi là rule nghiệp vụ.
-- [ ] Đúng BR liên quan (đọc `docs/BRD.md` §5 trước khi sửa logic nghiệp vụ).
+- [ ] Đúng BR liên quan (đọc `tai_lieu/00_dau_vao/BRD.md` §5 trước khi sửa logic nghiệp vụ).
 
 ## Khi nào DỪNG để review bảo mật riêng
 
@@ -56,8 +56,8 @@ Trước khi xin review:
 1. Đọc `git diff` để hiểu thay đổi.
 2. Kiểm tra checklist bảo mật trước.
 3. Kiểm tra checklist chất lượng code.
-4. Đọc BR liên quan trong `docs/BRD.md` §5 để đối sánh.
-5. Review tĩnh (dự án chưa có test — xem `javascript/testing.md`); đề xuất lệnh/thao tác user tự verify.
+4. Đọc BR liên quan trong `tai_lieu/00_dau_vao/BRD.md` §5 để đối sánh (vị trí code: `tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md`).
+5. Review tĩnh + compile (dự án chưa có test — xem `testing.md`); đề xuất lệnh/thao tác user tự verify.
 6. Dùng agent phù hợp cho review chi tiết.
 
 ## Lỗi thường gặp cần bắt
@@ -68,7 +68,9 @@ Trước khi xin review:
 - XSS (chưa escape input người dùng).
 - Path traversal (chưa sanitize đường dẫn).
 - Thiếu CSRF protection.
-- Bypass authentication / thiếu ràng buộc quyền sở hữu (`user_id`) trong query — xem `javascript/security.md`.
+- Endpoint nhận `userId` mà controller không gọi `currentUser.assertSelf(...)` / `assertSelfOrAdmin(...)` (IDOR).
+- Path mới cần giới hạn role nhưng chưa có quy tắc trong `SecurityConfig`.
+- Sai PIN/OTP/mật khẩu trả 401 thay vì 400 (frontend sẽ tự đăng xuất).
 
 ### Chất lượng
 - Function lớn (>50 dòng) → tách nhỏ.
@@ -76,12 +78,13 @@ Trước khi xin review:
 - Lồng sâu (>4 cấp) → early return.
 - Thiếu xử lý lỗi.
 - Mutation thay vì immutable.
-- `BigInt` chưa convert → `JSON.stringify` throw 500.
-- Ngày parse không có offset `+07:00` → lệch ngày.
+- Trả entity JPA thẳng ra controller thay vì `XxxSdo` (lộ field, lỗi LAZY vì `open-in-view: false`).
+- Ngày không parse qua `DateUtil` (`Asia/Ho_Chi_Minh`) → lệch ngày.
+- Thao tác ghế/ví/thanh toán thiếu `@Transactional` hoặc thiếu khoá (`tryLockSeat`, `findByIdForUpdate`).
 
 ### Hiệu năng
-- N+1 query → dùng `include`/`select` lồng của Prisma thay vì loop query.
-- Thiếu phân trang → thêm LIMIT.
+- N+1 query → `@EntityGraph` / query fetch sẵn thay vì gọi repo trong vòng lặp.
+- Thiếu phân trang → `findTopNBy...` / `Pageable`.
 - Query không giới hạn → thêm ràng buộc.
 - Thiếu cache cho thao tác đắt.
 

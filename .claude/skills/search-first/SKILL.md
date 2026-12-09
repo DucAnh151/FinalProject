@@ -25,7 +25,7 @@ Hệ thống hoá workflow "tìm giải pháp có sẵn trước khi tự code".
 │ 2. TÌM SONG SONG                            │
 │    ┌──────────┐ ┌──────────┐ ┌──────────┐   │
 │    │ Repo nội │ │  npm /   │ │ GitHub / │   │
-│    │   bộ     │ │   npm    │ │  Web     │   │
+│    │   bộ     │ │  Maven   │ │  Web     │   │
 │    └──────────┘ └──────────┘ └──────────┘   │
 ├─────────────────────────────────────────────┤
 │ 3. ĐÁNH GIÁ                                 │
@@ -59,11 +59,12 @@ Hệ thống hoá workflow "tìm giải pháp có sẵn trước khi tự code".
 
 Trước khi viết utility hay thêm chức năng, tự hỏi:
 
-0. Repo này đã có chưa? → `grep` trong `js/lib/`, `js/routes/`, `frontend/src/` trước.
-1. Vấn đề phổ biến không? → search npm.
-2. Có MCP server cho việc này không? → check `~/.claude/settings.json`.
-3. Có skill nào cho việc này không? → check `~/.claude/skills/`.
-4. Có template GitHub nào không? → search code GitHub trước khi tự viết.
+0. Repo này đã có chưa? → `grep` trong `source_code/backend/pamGeneral/src/main/java/vn/pam/` (`common/util`, `core/app/*/service`), `source_code/backend/pamApp/`, `source_code/frontend/src/` trước.
+1. Spring Boot / thư viện đã có sẵn tính năng chưa? (Spring Security, Spring Data JPA, Jackson, `@Scheduled`...) → dùng trước khi thêm lib.
+2. Vấn đề phổ biến không? → search Maven Central (backend) / npm (frontend).
+3. Có MCP server cho việc này không? → check `~/.claude/settings.json`.
+4. Có skill nào cho việc này không? → check `.claude/skills/` và `~/.claude/skills/`.
+5. Có template GitHub nào không? → search code GitHub trước khi tự viết.
 
 ### Full mode (dùng agent researcher)
 
@@ -75,7 +76,7 @@ Task(subagent_type="general-purpose", prompt="
   Ngôn ngữ/framework: [LANG]
   Ràng buộc: [GÌ]
 
-  Tìm ở: npm/MCP/skill/GitHub
+  Tìm ở: Maven Central/npm/MCP/skill/GitHub
   Trả: so sánh có cấu trúc + đề xuất
 ")
 ```
@@ -83,15 +84,18 @@ Task(subagent_type="general-purpose", prompt="
 ## Shortcut theo nhóm
 
 ### Tooling phát triển
-- Lint → `eslint` (dự án chưa cài — hỏi user trước khi thêm)
-- Format → `prettier`
-- Test → `vitest`, `node:test`
+- Lint → frontend `eslint`, backend Checkstyle/Spotless (dự án chưa cài — hỏi user trước khi thêm)
+- Format → `prettier` (frontend)
+- Test → backend `spring-boot-starter-test` (JUnit 5 + Mockito + AssertJ), frontend `vitest` (chưa cài — hỏi user)
 - Pre-commit → `husky`, `lint-staged`
 
 ### Data & API
-- HTTP client → `axios` (đã có ở cả 2 workspace — dùng cái này)
-- Validation → viết tay theo pattern hiện có; `zod` chỉ khi user đồng ý thêm dep
-- Database → Prisma Client (đã có); không thêm ORM khác
+- HTTP client frontend → `axios` (đã có, dùng qua `utils/http/axios.js`)
+- Validation backend → viết tay trong service + `BusinessException` theo pattern hiện có; `spring-boot-starter-validation` (`@Valid`) chỉ khi user đồng ý (đổi format lỗi)
+- Persistence → Spring Data JPA (đã có); không thêm MyBatis/jOOQ/ORM khác
+- Mapping entity → Sdo → mapper `@Component` viết tay; không thêm MapStruct
+- Rate limit → `bucket4j` (chưa có — hỏi user)
+- QR code → `qrcode` (frontend, đã có)
 
 ### Xử lý nội dung
 - Markdown → `remark`, `markdown-it`
@@ -138,12 +142,12 @@ Kết quả: 1 package + 1 schema, 0 logic validate custom
 
 **KHÔNG tự thêm, phải hỏi user trước:**
 - UI framework (Tailwind, Ant Design, Element, Bootstrap) — dự án cố ý dùng vanilla CSS.
-- TypeScript, hoặc bất kỳ bước build thêm cho backend.
-- ORM / query builder khác Prisma; state library khác Pinia.
-- Test framework (kéo theo devDependency + script + config).
+- TypeScript cho frontend.
+- Persistence/ORM khác Spring Data JPA; MapStruct; Flyway/Liquibase; state library khác Pinia.
+- Test framework (kéo theo dependency + thư mục test + config).
 
-**Ưu tiên tuyệt đối:** dùng lại cái đã có trong `package.json` (gốc hoặc `frontend/`). `axios`, `bcrypt`, `qrcode`, `dotenv`, `cors`, Prisma đã sẵn — phần lớn nhu cầu giải quyết được bằng chúng.
+**Ưu tiên tuyệt đối:** dùng lại cái đã có — backend: Spring Boot starter (web, data-jpa, security), jjwt, springdoc, Lombok, `BCryptPasswordEncoder`, tiện ích `common/util`; frontend: `axios`, `pinia`, `vue-router`, `qrcode`. Phần lớn nhu cầu giải quyết được bằng chúng.
 
-**Cài đúng workspace:** backend → `npm i <pkg>` ở gốc; UI → `cd frontend && npm i <pkg>`. Cài sai chỗ thì import fail và rất khó nhìn ra.
+**Cài đúng chỗ:** backend → khai version ở parent `source_code/backend/pom.xml`, artifact ở `pamGeneral/pom.xml` (nghiệp vụ) hoặc `pamApp/pom.xml` (chạy app); UI → `cd source_code/frontend; npm install <pkg>`. Xem `dependency-hygiene.md`.
 
-Thêm dependency làm `package-lock.json` đổi → nêu rõ trong báo cáo.
+Thêm dependency làm `pom.xml` / `package-lock.json` đổi → nêu rõ trong báo cáo.

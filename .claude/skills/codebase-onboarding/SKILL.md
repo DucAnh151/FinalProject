@@ -66,13 +66,11 @@ Map từng thư mục cấp cao tới mục đích.
 
 ```
 # Ví dụ với Pam Travel
-js/routes/      → Handler Express theo domain (auth, trips, bookings, payments...)
-js/jobs/        → Background job (seatUnlocker 60s, tripCloser 5 phút)
-js/lib/         → Helper nghiệp vụ dùng chung
-prisma/         → schema.prisma (nguồn chuẩn cấu trúc DB)
-frontend/src/   → Vue 3 + Vite (views, stores, services, router)
-docs/           → BRD, SRS, tổng quan dữ liệu (nguồn chuẩn nghiệp vụ)
-pages/, css/    → prototype HTML tĩnh (legacy, không mở rộng)
+source_code/backend/pamApp/      → Spring Boot chạy: controller (vn.pam.web.controller), scheduler, application.yml
+source_code/backend/pamGeneral/  → nghiệp vụ: core/app/<domain>/{entity,repo,model,mapper,service}, common, security
+source_code/frontend/src/        → Vue 3 + Vite (views/<khu-vuc>, services/app, domains/pam, store/modules, router)
+source_code/sql/                 → DDL / DML / views / congthuctinhtoan (user tự chạy)
+tai_lieu/                        → BRD, SRS, kiến trúc, giải pháp, TKCT, kiểm thử, bàn giao (nguồn chuẩn)
 ```
 
 **Luồng dữ liệu**
@@ -86,7 +84,7 @@ Theo dõi 1 request từ entry → response:
 
 **Đặt tên file**
 - kebab-case, camelCase, PascalCase, snake_case.
-- Mẫu test: `*.test.js`, `*.spec.js` (Pam Travel hiện **chưa có** test nào).
+- Mẫu test: `*Test.java` trong `src/test/java`, `*.test.js`, `*.spec.js` (Pam Travel hiện **chưa có** test nào).
 
 **Mẫu code**
 - Cách xử lý lỗi (try/catch, Result type, exception domain).
@@ -111,8 +109,9 @@ Tạo 2 output:
 |-------|-----------|-----------|
 | Frontend | Vue 3 + Vite (JS thuần) | 3.5 / 8.x |
 | State | Pinia | 3.x |
-| Backend | Node.js + Express | 4.x |
-| ORM | Prisma Client | 5.22 |
+| Backend | Java + Spring Boot (Maven multi-module) | 21 / 3.4.11 |
+| Persistence | Spring Data JPA (Hibernate 6) | theo Boot |
+| Auth | Spring Security + JWT (jjwt) | 0.12 |
 | DB | PostgreSQL | — |
 
 ## Kiến trúc
@@ -133,21 +132,21 @@ Tạo 2 output:
 - [Mẫu test]
 
 ## Lệnh thường dùng
-- Dev: `npm run dev`
-- Test: `npm test`
-- Lint: `npm run lint`
-- Build: `npm run build`
+- Dev: `[lệnh dev]` (Pam Travel: backend `java -jar pamApp\target\pam-travel.jar`, frontend `npm run dev`)
+- Test: `[lệnh test]` (Pam Travel: chưa có)
+- Lint: `[lệnh lint]` (Pam Travel: chưa có)
+- Build: `[lệnh build]` (Pam Travel: `mvn -B -DskipTests package`, `npm run build`)
 
 ## Tôi muốn... thì xem ở đâu
 | Muốn... | Xem... |
 |---------|--------|
-| Thêm endpoint API | `js/routes/<domain>.js` + mount trong `js/server.js` |
-| Thêm trang UI | `frontend/src/views/` + route trong `frontend/src/router/index.js` |
-| Sửa state dùng chung | `frontend/src/stores/` |
-| Gọi API từ UI | `frontend/src/services/api.js` (axios instance duy nhất) |
-| Tra cấu trúc DB | `prisma/schema.prisma` |
-| Tra rule nghiệp vụ | `docs/BRD.md` §5 (BR-01 → BR-18) |
-| Đổi schema | skill `db-change` → sinh `sql/YYYY-MM-DD_*.sql` cho user chạy |
+| Thêm endpoint API | controller `pamApp/.../web/controller/` + service `pamGeneral/.../core/app/<domain>/service/` (skill `add-api-route`) |
+| Thêm trang UI | `source_code/frontend/src/views/<khu-vuc>/` + route trong `source_code/frontend/src/router/index.js` |
+| Sửa state dùng chung | `source_code/frontend/src/store/modules/` |
+| Gọi API từ UI | `source_code/frontend/src/services/app/<domain>.js` → import qua `@/domains/pam/<domain>` |
+| Tra cấu trúc DB | `source_code/sql/DDL/`, entity JPA, `tai_lieu/04_thiet_ke/TKCSDL.md` |
+| Tra rule nghiệp vụ | `tai_lieu/00_dau_vao/BRD.md` §5 (BR-01 → BR-18), vị trí code: `tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md` |
+| Đổi schema | skill `db-change` → sinh `source_code/sql/DDL/NN_YYYY-MM-DD_*.sql` cho user chạy |
 ```
 
 #### Output 2 — `CLAUDE.md` khởi đầu
@@ -201,12 +200,12 @@ Nếu đã có `CLAUDE.md`, ĐỌC trước rồi bổ sung — giữ nguyên h�
 Repo này **đã có** bộ cấu hình đầy đủ — đừng sinh lại từ đầu:
 
 - Ngữ cảnh dự án: [.claude/CLAUDE.md](../../CLAUDE.md)
-- Rules: [.claude/rules/](../../rules/) (common + javascript + express-prisma-style + vue-style)
+- Rules: [.claude/rules/](../../rules/) (common + javascript (frontend) + java-spring-style + vue-style + dependency-hygiene)
 - Skills: [.claude/skills/](../../skills/)
 - Agents: [.claude/agents/](../../agents/)
 
 Dùng skill này khi:
-- User muốn **cập nhật** `CLAUDE.md` sau một thay đổi kiến trúc lớn (thêm middleware auth, tách module, thêm test runner).
+- User muốn **cập nhật** `CLAUDE.md` sau một thay đổi kiến trúc lớn (thêm rate limit, tách module, thêm test runner, đổi cách lưu phiên).
 - Cần viết hướng dẫn onboard cho thành viên mới của nhóm.
 - Áp dụng cho một repo **khác**.
 

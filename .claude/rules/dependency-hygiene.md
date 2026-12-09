@@ -1,23 +1,27 @@
 # Quy tắc về Dependency
 
-Dự án có **2 `package.json`**: gốc (backend) và `frontend/` (Vue). Cài đúng chỗ — `npm install <pkg>` ở gốc không dùng được cho frontend và ngược lại.
+Dự án có **2 nơi khai báo dependency**: Maven (backend, `source_code/backend/pom.xml` + `pamGeneral/pom.xml` + `pamApp/pom.xml`) và npm (frontend, `source_code/frontend/package.json`). Không còn `package.json` ở gốc repo.
 
-## Backend (`package.json` gốc)
+## Backend (`source_code/backend`)
 
-| Package | Version | Ghi chú |
-|---|---|---|
-| `express` | ^4.18.2 | **Express 4** — không nâng lên 5 (breaking: router, error handling, `req.query`) |
-| `@prisma/client` + `prisma` | ^5.22.0 | Phải **luôn cùng version**. Nâng 1 cái mà quên cái kia → lỗi runtime |
-| `pg` | ^8.11.3 | Chỉ còn dùng ở `js/server.js` legacy |
-| `bcrypt` | ^6.0.0 | Native module — đổi version Node phải `npm rebuild bcrypt` |
-| `dotenv` | ^17.4.2 | |
-| `cors`, `axios` | | |
+Parent `pom.xml` (`vn.pam:pam-travel-ws`) kế thừa `spring-boot-starter-parent` và quản lý version qua `<properties>` + `<dependencyManagement>`.
 
-Lưu ý: `pinia` và `vue-router` đang bị khai báo lẫn trong `package.json` **gốc** (thừa — chúng thuộc frontend). Đừng dựa vào chúng ở backend; nếu dọn thì xoá khỏi gốc và kiểm tra `frontend/package.json` đã có.
+| Dependency | Version | Module | Ghi chú |
+|---|---|---|---|
+| `spring-boot-starter-parent` | 3.4.11 | parent | Quyết định version Spring, Hibernate, Jackson, PostgreSQL driver... Không nâng lên 4.x khi chưa hỏi user |
+| Java | 21 (`<java.version>`) | parent | Build cần JDK 21; máy mặc định JDK 17 → đặt `JAVA_HOME` |
+| `spring-boot-starter-web`, `-data-jpa`, `-security` | theo Boot | pamGeneral | |
+| `jjwt-api/impl/jackson` | 0.12.6 (`jjwt.version`) | pamGeneral | 3 artifact phải **cùng version** |
+| `lombok` | theo Boot | pamGeneral | Khai báo cả trong `annotationProcessorPaths` của compiler plugin |
+| `springdoc-openapi-starter-webmvc-ui` | 2.8.6 (`springdoc.version`) | pamApp | Phải khớp Spring Boot 3.4 |
+| `postgresql` | theo Boot | pamApp | |
 
-**Không có** script `test`/`lint` ở backend. Đừng gọi `npm test` rồi báo "test pass".
+- Version mới khai báo ở `<properties>` / `<dependencyManagement>` của **parent**, module con chỉ khai `groupId` + `artifactId`.
+- Entity/service/repo cần lib → thêm vào `pamGeneral/pom.xml`; chỉ phục vụ chạy app/controller → `pamApp/pom.xml`.
+- `.mvn/maven.config` ép `--settings=.mvn/settings.xml` (Maven Central) để không bị `~/.m2/settings.xml` của máy công ty chuyển hướng repo nội bộ. Đừng xoá.
+- **Không có** test dependency/`src/test`, không lint plugin (Checkstyle/Spotless). Đừng gọi `mvn test` rồi báo "test pass".
 
-## Frontend (`frontend/package.json`)
+## Frontend (`source_code/frontend/package.json`)
 
 | Package | Version | Ghi chú |
 |---|---|---|
@@ -26,18 +30,20 @@ Lưu ý: `pinia` và `vue-router` đang bị khai báo lẫn trong `package.json
 | `@vitejs/plugin-vue` | ^6.0.6 | Phải khớp major với Vite |
 | `pinia` | ^3.0.4 | Pinia 3 (Vue 3) |
 | `vue-router` | ^4.6.4 | |
-| `axios` | ^1.17.0 | |
-| `qrcode` | ^1.5.4 | Sinh QR vé |
+| `axios` | ^1.17.0 | Chỉ dùng qua `utils/http/axios.js` |
+| `qrcode` | ^1.5.4 | Sinh QR vé tại trình duyệt (đang chưa dùng — xem nợ L-05) |
+
+Scripts: `dev`, `build`, `preview`. **Không có** `test`/`lint`.
 
 ## Khi thêm dependency mới
 
-1. Repo đã có cách giải quyết chưa? `grep` trong `js/lib/`, `frontend/src/` trước (xem skill `search-first`).
-2. Package đã có trong `package.json` nào chưa? Ưu tiên dùng cái có sẵn.
-3. Package còn được maintain (release < 12 tháng, không CVE nghiêm trọng)?
-4. Cài đúng workspace: backend → gốc; UI → `frontend/`.
-5. Thêm dep làm `package-lock.json` đổi → nói rõ với user trong báo cáo.
+1. Repo đã có cách giải quyết chưa? `grep` trong `pamGeneral/.../common/util`, các service, `source_code/frontend/src/` trước (skill `search-first`).
+2. Dependency đã có sẵn (trực tiếp hoặc qua Spring Boot starter) chưa? Ưu tiên dùng cái có sẵn.
+3. Còn được maintain (release < 12 tháng, không CVE nghiêm trọng), tương thích Spring Boot 3.4 / Java 21 hoặc Vite 8?
+4. Đặt đúng chỗ: backend → `pom.xml` (version ở parent); UI → `cd source_code/frontend; npm install <pkg>`.
+5. `package-lock.json` hoặc `pom.xml` đổi → nói rõ với user trong báo cáo.
 
-**KHÔNG tự ý thêm:** UI framework (Tailwind/Ant/Element), TypeScript, ORM khác, state library khác Pinia. Những thứ này đổi kiến trúc → phải hỏi user trước.
+**KHÔNG tự ý thêm:** UI framework (Tailwind/Ant/Element), TypeScript, state library khác Pinia, ORM/persistence khác Spring Data JPA (MyBatis, jOOQ...), MapStruct, Flyway/Liquibase (schema do user chạy SQL tay), framework test. Những thứ này đổi kiến trúc → phải hỏi user trước.
 
 ## Khi Vite dep-scan fail
 
@@ -45,11 +51,14 @@ Triệu chứng: `npm run dev` treo, hoặc "Failed to scan for dependencies fro
 
 Nguyên nhân thường gặp:
 1. **Import thừa** do IDE auto-import vào path không tồn tại → xoá import.
-2. **Sai path sau khi nâng major** — thư viện đổi cấu trúc `exports` → tra `node_modules/<pkg>/package.json`, sửa path import.
-3. **Cache `.vite` cũ** → xoá `frontend/node_modules/.vite` rồi `npm run dev`.
+2. **Sai path alias** — `@/...` trỏ tới file không tồn tại sau khi đổi cấu trúc thư mục.
+3. **Sai path sau khi nâng major** — thư viện đổi cấu trúc `exports` → tra `node_modules/<pkg>/package.json`, sửa path import.
+4. **Cache `.vite` cũ** → xoá `source_code/frontend/node_modules/.vite` rồi `npm run dev`.
 
 Chi tiết: skill `fix-vite-deps`, agent `vite-build-doctor`.
 
-## Node version
+## Phiên bản runtime
 
-Dùng Node LTS (≥ 18). `bcrypt` và Prisma là native/binary — đổi version Node thì `npm rebuild` ở gốc, và `npx prisma generate` lại.
+- **JDK 21** cho backend (`C:\Program Files\Java\jdk-21.0.11`). Build bằng JDK 17 → lỗi `release version 21 not supported`.
+- Maven 3.9+.
+- Node LTS (≥ 18) cho frontend.

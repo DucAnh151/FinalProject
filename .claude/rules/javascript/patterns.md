@@ -1,66 +1,76 @@
 ---
 paths:
-  - "**/*.js"
-  - "**/*.mjs"
-  - "**/*.vue"
+  - "source_code/frontend/**/*.js"
+  - "source_code/frontend/**/*.mjs"
+  - "source_code/frontend/**/*.vue"
 ---
-# JavaScript / Vue — Pattern
+# JavaScript / Vue — Pattern (chỉ frontend)
 
-> Mở rộng từ [common/patterns.md](../common/patterns.md).
+> Mở rộng từ [common/patterns.md](../common/patterns.md). Pattern backend (transaction, khoá ghế, hằng số BR phía server): [java-spring-style.md](../java-spring-style.md), skill `spring-boot-patterns`.
 
-## Response API của dự án
+## Response API mà frontend nhận
 
-Backend không dùng envelope `{ success, data, error }` thống nhất ở mọi endpoint — convention thực tế:
+Backend giữ hợp đồng của bản Express cũ:
 
 ```js
-// Thành công: success + payload đặt tên theo domain
-res.json({ success: true, user: {...} })
-res.json({ trips: [...] })
+// Thành công: success + payload đặt tên theo domain, hoặc object/array trực tiếp
+{ success: true, user: {...} }
+{ success: true, bookingId: 12, status: 'PENDING', expiresAt: '2026-...Z' }
+[ { id: 1, ... } ]
 
 // Lỗi: luôn là key `error`
-res.status(400).json({ error: 'Thiếu thông tin tìm kiếm' })
+{ error: 'Ghế đang được người khác giữ' }   // 409
 ```
 
-Endpoint mới: giữ `error` cho lỗi (frontend phụ thuộc), `success: true` cho thao tác ghi. Danh sách trả kèm `total` nếu có phân trang.
+View đọc `res.data.<field>` đúng tên camelCase trong `XxxSdo` của backend; lỗi đọc `err.response?.data?.error`. Danh sách đầy đủ: `tai_lieu/04_thiet_ke/TKCT.md`.
 
-## Service layer frontend
+## Service layer: `services/app` + `domains/pam`
 
-Hiện frontend gọi `api` trực tiếp từ store hoặc view. Pattern khuyến nghị cho feature mới nhiều endpoint — gom vào `frontend/src/services/<domain>.js`:
+Mọi endpoint có một hàm trong `src/services/app/<domain>.js`; `src/domains/pam/<domain>/index.js` re-export để view/store import theo domain:
 
 ```js
-import api from './api'
+// src/services/app/trip.js
+import http from '@/utils/http/axios'
 
-export function searchTrips({ originId, destinationId, departureDate }) {
-  return api.get('/trips/search', { params: { originId, destinationId, departureDate } })
-}
-
-export function getSeatMap(tripId) {
-  return api.get(`/trips/${tripId}/seats`)
-}
+export const searchTrips = (config) => http.get('/trips/search', config)
+export const getSeatMap = (tripId, config) => http.get(`/trips/${tripId}/seat-map`, config)
 ```
 
-View/store import function này thay vì tự ghép path. Lợi: đổi endpoint sửa 1 chỗ, và `api-route-keeper` quét được.
+```js
+// src/domains/pam/trip/index.js
+export * from '@/services/app/trip'
+```
+
+```js
+// trong view
+import * as tripApi from '@/domains/pam/trip'
+const res = await tripApi.searchTrips({ params: { originId, destinationId, departureDate } })
+```
+
+- Hàm service chỉ ánh xạ method + path; nhận `data` (body) và/hoặc `config` (axios config, có `params`).
+- Đổi endpoint → sửa 1 chỗ trong `services/app`. `api-route-keeper` quét thư mục này để đối chiếu controller backend.
+- Domain mới → tạo cả `services/app/<domain>.js` **và** `domains/pam/<domain>/index.js`.
 
 ## Composable (custom hook)
 
-Đặt ở `frontend/src/composables/`, tên `useXxx.js`, luôn cleanup trong `onUnmounted`:
+Chưa có thư mục `src/composables/` — tạo khi logic timer/polling cần dùng ở ≥ 2 view. Tên `useXxx.js`, luôn cleanup trong `onUnmounted`:
 
 ```js
-import { ref, onUnmounted } from 'vue'
+import { onUnmounted } from 'vue'
 
 export function usePolling(fn, intervalMs) {
-  const timer = ref(null)
+  let timer = null
 
   function start() {
     stop()
     fn()
-    timer.value = setInterval(fn, intervalMs)
+    timer = setInterval(fn, intervalMs)
   }
 
   function stop() {
-    if (timer.value) {
-      clearInterval(timer.value)
-      timer.value = null
+    if (timer) {
+      clearInterval(timer)
+      timer = null
     }
   }
 
@@ -69,81 +79,61 @@ export function usePolling(fn, intervalMs) {
 }
 ```
 
-Dùng cho polling sơ đồ ghế 5 giây và countdown lock 5 phút (BR-01) ở `SeatMapView` — **bắt buộc** clear interval, nếu không rời trang vẫn gọi API.
+Hiện `SeatMapView` polling sơ đồ ghế 5 giây và `BookingView` đếm ngược giữ ghế (BR-01, `SEAT_LOCK_SECONDS`) tự quản timer — **bắt buộc** clear interval trong `onUnmounted`, nếu không rời trang vẫn gọi API.
 
 ## Pinia store
 
 ```js
 import { defineStore } from 'pinia'
-import api from '../services/api'
+import * as authApi from '@/domains/pam/auth'
 
-export const useBookingStore = defineStore('booking', {
+export const useAuthStore = defineStore('auth', {
   state: () => ({
-    currentBooking: null,
-    selectedSeats: [],
-    loading: false,
+    user: JSON.parse(sessionStorage.getItem('pam_user') || 'null'),
   }),
 
   getters: {
-    seatCount: (state) => state.selectedSeats.length,
-    canAddSeat: (state) => state.selectedSeats.length < 5,   // BR-02
+    isLoggedIn: (state) => !!state.user,
+    isAdmin:    (state) => state.user?.role === 'ADMIN',
   },
 
   actions: {
-    async createBooking(tripId) {
-      this.loading = true
-      try {
-        const res = await api.post('/bookings', { tripId, seats: this.selectedSeats })
-        this.currentBooking = res.data
-        return res.data
-      } finally {
-        this.loading = false
-      }
+    async updateProfile(payload) {
+      const res = await authApi.updateProfile({ userId: this.user.id, ...payload })
+      this.setUser(res.data.user)
+      return res.data
     },
   },
 })
 ```
 
-- Option syntax (khớp store hiện có).
+- Option syntax (khớp store hiện có trong `src/store/modules/`).
 - Getter cho dữ liệu dẫn xuất (đừng tính lại trong nhiều view).
 - Action throw tiếp lỗi để view hiện message; store chỉ lo state.
+- `useBookingStore` lưu luồng đặt vé vào `localStorage['pam_booking']` — gọi action `clear()` khi xong/hủy để state cũ không rò sang lần đặt sau.
 
-## Transaction cho thao tác ghế/tiền (backend)
+## Concurrency là việc của backend
 
-Mọi luồng đụng ghế, booking, payment, ví phải atomic (BR-03, BR-09):
+Frontend **không** tự chống double booking hay tự kiểm số dư: backend giữ ghế bằng upsert có điều kiện (BR-03) và khoá bản ghi ví (BR-09). UI chỉ:
 
-```js
-await prisma.$transaction(async (tx) => {
-  await tx.trip_seat_status.updateMany({
-    where: { trip_id: tripId, seat_id: { in: seatIds }, status: 'AVAILABLE' },
-    data: { status: 'LOCKED', locked_until: lockUntil, locked_by_user_id: userId },
-  });
-  await tx.bookings.create({ data: { ... } });
-});
-```
-
-- Dùng `tx` bên trong, **không** dùng `prisma` (ra ngoài transaction là mất tính atomic).
-- Điều kiện trạng thái đặt ngay trong `where` (`status: 'AVAILABLE'`) rồi kiểm tra `count` — đây là chốt chống double booking, đừng check trước rồi ghi sau.
+- Chặn sớm cho UX (không cho chọn ghế thứ 6 — `MAX_SEATS_PER_BOOKING`, BR-02).
+- Hiện đúng lỗi server khi nhận **409** (ghế vừa bị người khác giữ) và tải lại sơ đồ ghế.
 
 ## Hằng số nghiệp vụ
 
-Số đến từ BR → đặt tên, không rải magic number:
+Số đến từ BR → `src/constants/businessRules.js`, phải khớp `BusinessRule.java`:
 
 ```js
-const SEAT_LOCK_MINUTES = 5;        // BR-01
-const MAX_SEATS_PER_BOOKING = 5;    // BR-02
-const CANCEL_FEE_RATE = 0.1;        // BR-04
-const TRIP_CLOSE_MINUTES = 60;      // BR-06
-const VIP_DISCOUNT_RATE = 0.2;      // BR-08
+/** BR-01: thời gian giữ ghế (giây) */
+export const SEAT_LOCK_SECONDS = 5 * 60
+/** BR-02: tối đa số ghế mỗi lần đặt */
+export const MAX_SEATS_PER_BOOKING = 5
+/** BR-04: tỉ lệ hoàn tiền khi hủy vé đã thanh toán */
+export const REFUND_RATE = 0.9
 ```
 
-Dùng ở nhiều file → đưa vào `js/lib/constants.js` (backend) và `frontend/src/constants.js`, giữ 2 bên khớp giá trị.
+Cần thêm hằng (vd. BR-06 60 phút để hiển thị) → thêm vào file này kèm mã BR, đừng rải magic number trong view.
 
-## Repository / helper dùng chung
+## Chuỗi giao diện
 
-Logic nghiệp vụ dùng ở nhiều route → trích ra `js/lib/` (mẫu: [js/lib/bookingConfirm.js](../../../js/lib/bookingConfirm.js)), nhận `tx`/`prisma` làm tham số để dùng được cả trong và ngoài transaction:
-
-```js
-async function confirmBooking(tx, bookingId) { /* ... */ }
-module.exports = { confirmBooking };
-```
+Text hiển thị đặt trong `src/locales/vi.js` + `en.js`, đọc qua `useUiStore().t`. Thêm key → thêm ở **cả hai** file.

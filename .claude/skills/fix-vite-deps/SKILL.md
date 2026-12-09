@@ -1,11 +1,11 @@
 ---
 name: fix-vite-deps
-description: Chẩn đoán và fix nhanh lỗi Vite dep-scan / dep-optimize cho frontend/ của Pam Travel. Dùng khi npm run dev treo, báo "Missing specifier", "could not be resolved", hoặc esbuild fail — kể cả khi lỗi xuất hiện sau khi pull code.
+description: Chẩn đoán và fix nhanh lỗi Vite dep-scan / dep-optimize cho source_code/frontend của Pam Travel. Dùng khi npm run dev treo, báo "Missing specifier", "could not be resolved", hoặc esbuild fail — kể cả khi lỗi xuất hiện sau khi pull code.
 ---
 
 # Fix lỗi Vite dependency scan
 
-Mọi lệnh chạy trong `frontend/` (Vite 8, Vue 3.5, JavaScript thuần).
+Mọi lệnh chạy trong `source_code/frontend` (Vite 8, Vue 3.5, JavaScript thuần, alias `@` → `src/`).
 
 ## Bước 1 — Đọc thông báo lỗi đầy đủ
 
@@ -26,8 +26,8 @@ Missing "./dist/some.css" specifier in "<pkg>" package
 
 Xác minh path:
 ```bash
-ls frontend/node_modules/<pkg>/<path>
-cat frontend/node_modules/<pkg>/package.json | grep '"version"'
+ls source_code/frontend/node_modules/<pkg>/<path>
+cat source_code/frontend/node_modules/<pkg>/package.json | grep '"version"'
 ```
 
 Không có → tra field `exports` trong `package.json` của package đó để tìm path đúng, rồi sửa import. **Không** hạ version package để né.
@@ -40,10 +40,31 @@ Không có → tra field `exports` trong `package.json` của package đó để
 
 Mở file, kiểm tra biến import có được dùng không:
 ```bash
-grep -n "<tênBiến>" frontend/src/views/SomeView.vue
+grep -n "<tênBiến>" source_code/frontend/src/views/<khu-vuc>/SomeView.vue
 ```
 
 Chỉ xuất hiện ở dòng `import` → xoá cả dòng. Đây là nguyên nhân phổ biến nhất.
+
+### Loại B2: Sai đường dẫn alias `@/` sau khi tái cấu trúc
+
+```
+Failed to resolve import "@/stores/authStore" from "src/views/..."
+```
+
+Alias `@` → `source_code/frontend/src` (khai báo trong `vite.config.js`). Đường dẫn trước khi tái cấu trúc không còn:
+
+| Cũ (đã xoá) | Mới |
+|---|---|
+| `../stores/authStore`, `bookingStore`, `uiStore` | `@/store/modules/auth`, `booking`, `ui` |
+| `../services/api` | `@/domains/pam/<domain>` (view/store) · `@/utils/http/axios` (chỉ trong `services/app`) |
+| `../style.css` | `@/style/global.css` (đã import trong `main.js`) |
+| `views/XxxView.vue` | `views/<khu-vuc>/XxxView.vue` (`home`, `user`, `booking`, `admin`, `driver`) |
+
+```bash
+grep -rnoE "from '@/[^']+'" source_code/frontend/src
+```
+
+Kiểm từng path có file thật trong `src/`.
 
 ### Loại C: Nhầm module system
 
@@ -52,10 +73,10 @@ Cannot use 'import.meta' outside a module
 ReferenceError: require is not defined
 ```
 
-`frontend/package.json` có `"type": "module"` → file trong `frontend/` phải dùng `import`/`export`. Code copy từ backend (`require`) lọt vào `frontend/src` là root cause:
+`source_code/frontend/package.json` có `"type": "module"` → file trong đó phải dùng `import`/`export`. Code CommonJS (`require`) copy từ đâu đó lọt vào `src/` là root cause:
 
 ```bash
-grep -rn "require(" frontend/src --include="*.js" --include="*.vue"
+grep -rn "require(" source_code/frontend/src --include="*.js" --include="*.vue"
 ```
 
 ### Loại D: Top-level `await`
@@ -63,7 +84,7 @@ grep -rn "require(" frontend/src --include="*.js" --include="*.vue"
 Đã từng gây lỗi ở `LandingView` (git log `d3c7029`).
 
 ```bash
-grep -rnE "^\s*await |^\s*const .* = await " frontend/src --include="*.vue" --include="*.js"
+grep -rnE "^\s*await |^\s*const .* = await " source_code/frontend/src --include="*.vue" --include="*.js"
 ```
 
 Fix: gói vào function, gọi trong `onMounted`.
@@ -71,7 +92,7 @@ Fix: gói vào function, gọi trong `onMounted`.
 ### Loại E: Plugin không tương thích Vite 8
 
 ```bash
-cat frontend/package.json | grep -A5 devDependencies
+cat source_code/frontend/package.json | grep -A5 devDependencies
 ```
 
 `@vitejs/plugin-vue` phải khớp major (dự án dùng `^6.x`). Plugin cho Vite 4/5 sẽ fail ở hook `configResolved` hoặc báo API không tồn tại. Cần đổi version → **hỏi user**, đừng tự nâng/hạ.
@@ -80,25 +101,25 @@ cat frontend/package.json | grep -A5 devDependencies
 
 Sau khi `npm install` hoặc đổi nhánh:
 ```bash
-rm -rf frontend/node_modules/.vite
-cd frontend && npx vite --force
+rm -rf source_code/frontend/node_modules/.vite
+cd source_code/frontend && npx vite --force
 ```
-PowerShell: `Remove-Item -Recurse -Force frontend\node_modules\.vite`
+PowerShell: `Remove-Item -Recurse -Force source_code\frontend\node_modules\.vite`
 
 Dự án **không có** script `clean-dev` — dùng `npx vite --force`.
 
 ### Loại G: Thiếu dependency sau khi pull
 
 ```bash
-cd frontend && npm install
+cd source_code/frontend && npm ci
 ```
 
-Nhớ: dự án có **2 `package.json`**. `npm install` ở gốc không cài dependency cho frontend.
+Nhớ: `package.json` duy nhất của dự án nằm ở `source_code/frontend` (gốc repo không còn `package.json`; backend dùng Maven).
 
 ## Bước 3 — Verify
 
 ```bash
-cd frontend && npm run build
+cd source_code/frontend && npm run build
 ```
 
 Build sạch là tín hiệu chắc chắn nhất. Hoặc `npm run dev` và đợi `ready in ... ms`.

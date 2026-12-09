@@ -1,103 +1,58 @@
 ---
 paths:
-  - "**/*.js"
-  - "**/*.mjs"
-  - "**/*.vue"
+  - "source_code/frontend/**/*.js"
+  - "source_code/frontend/**/*.mjs"
+  - "source_code/frontend/**/*.vue"
 ---
-# JavaScript / Vue — Bảo mật
+# JavaScript / Vue — Bảo mật (chỉ frontend)
 
-> Mở rộng từ [common/security.md](../common/security.md).
+> Mở rộng từ [common/security.md](../common/security.md). Bảo mật backend (JWT, `SecurityConfig`, `CurrentUser`, SQL tham số hoá, PIN/OTP): [java-spring-style.md](../java-spring-style.md) và skill `security-review`.
 
-## ⚠️ Lỗ hổng đã biết của dự án: không verify token
+## Frontend không phải lớp bảo mật
 
-Backend **không có middleware auth**. Mọi endpoint nhận `userId` từ client (body/query/param) và tin luôn. `JWT_SECRET` khai báo nhưng không dùng. Hệ quả: đổi `userId` trong request là đọc/ghi được dữ liệu người khác (IDOR), và `role` cũng do client khai.
+Backend đã verify JWT, phân quyền theo role và kiểm `userId` khớp người trong token. Vì vậy:
 
-Khi viết endpoint mới đụng dữ liệu người dùng hoặc tiền:
+- Route guard (`meta.role`, `disallowRoles`) chỉ là UX — **không** dựa vào nó để "bảo vệ" dữ liệu. Mọi quyết định quyền phải có ở backend.
+- Ẩn nút/menu theo role cho đúng trải nghiệm (vd. SettingsView ẩn mục PIN với DRIVER — BR-17), nhưng backend vẫn trả 403 nếu bị gọi thẳng.
+- `userId` gửi lên (body/query) phải là `auth.user.id` — gửi id khác sẽ bị backend trả 403.
 
-```js
-// Tối thiểu: ràng buộc quyền sở hữu trong chính câu query
-const booking = await prisma.bookings.findFirst({
-  where: { id: BigInt(bookingId), user_id: BigInt(userId) }
-});
-if (!booking) return res.status(404).json({ error: 'Không tìm thấy đơn đặt vé' });
-```
+## Token & phiên
 
-- Endpoint admin/driver: kiểm tra `role` lấy **từ DB theo `userId`**, không tin `role` client gửi.
-- Luôn nêu rõ trong báo cáo rằng ràng buộc này vẫn bypass được.
-- **Không** viết comment/tài liệu khẳng định endpoint đã được bảo vệ.
+- Phiên lưu `sessionStorage['pam_user']` gồm cả `token` (JWT). `utils/http/axios.js` tự gắn `Authorization: Bearer`. JS đọc được `sessionStorage` → **XSS là lộ token** (nợ L-10). Đây là lý do phải nghiêm với XSS bên dưới.
+- Chỉ truy cập phiên qua `useAuthStore` — không đọc/ghi `pam_user` rải rác. Cập nhật user bằng `setUser(...)` để không làm rơi `token`.
+- 401 → interceptor xoá phiên, về `/login`. Đừng bắt 401 ở view để "thử lại".
 
 ## Quản lý secret
 
 ```js
 // SAI
-const dbPassword = 'postgres123'
+const apiKey = 'sk-...'
 
-// ĐÚNG — backend
-const dbPassword = process.env.DB_PASSWORD
-if (!dbPassword) throw new Error('DB_PASSWORD chưa được cấu hình')
-
-// ĐÚNG — frontend (Vite)
+// ĐÚNG
 const baseURL = import.meta.env.VITE_API_BASE_URL
 ```
 
-- Chỉ biến prefix `VITE_` được expose ra client. **Không bao giờ** đặt `JWT_SECRET`, password DB vào biến `VITE_*`.
-- `.env` đã nằm trong `.gitignore` — giữ vậy. Thêm biến mới thì cập nhật `.env.example` (tên biến, giá trị để trống).
-
-## SQL injection
-
-- Prisma Client (`findMany`, `where`...) đã tham số hoá — an toàn.
-- Raw query: dùng template tag `prisma.$queryRaw` hoặc `pool.query(sql, [params])` với placeholder `$1`, `$2`. **KHÔNG** nối chuỗi:
-  ```js
-  // SAI
-  pool.query(`SELECT * FROM users WHERE email = '${email}'`)
-  // ĐÚNG
-  pool.query('SELECT * FROM users WHERE email = $1', [email])
-  ```
-- Endpoint legacy `POST /query` trong `js/server.js` nhận SQL thô từ client (chỉ chặn bằng `startsWith('SELECT')`). Đây là lỗ hổng nghiêm trọng còn lại của prototype: **không dùng, không mở rộng**; nếu user muốn dọn thì đề xuất xoá cùng `js/db.js`.
-
-## Password, PIN, OTP
-
-- `bcrypt.hash(value, 10)` cho password và PIN ví (BR-11). Không tự nghĩ thuật toán hash, không MD5/SHA1.
-- So sánh bằng `bcrypt.compare` — không so sánh chuỗi hash trực tiếp.
-- OTP (BR-12): 6 số, hiệu lực 5 phút, lưu `notifications`. Hết hạn phải kiểm tra bằng thời gian server, không tin thời gian client gửi.
-- **Không log** password, PIN, OTP, hash, token — kể cả trong `console.error`.
-- Message đăng nhập sai: giữ chung chung khi có thể. Hiện code phân biệt "Tài khoản không tồn tại" vs "Mật khẩu không đúng" (giúp dò user tồn tại); nếu siết bảo mật thì gộp thành "Tài khoản hoặc mật khẩu không đúng" — nhưng đổi là thay đổi hành vi UI, hỏi user trước.
-
-## Validate input
-
-Validate ở backend kể cả khi UI đã validate (client bypass được):
-
-```js
-if (!phone && !email)
-  return res.status(400).json({ error: 'Vui lòng nhập số điện thoại hoặc email' });
-if (!password || password.length < 6)
-  return res.status(400).json({ error: 'Mật khẩu tối thiểu 6 ký tự' });
-if (seatIds.length > 5)
-  return res.status(400).json({ error: 'Chỉ được chọn tối đa 5 ghế' });   // BR-02
-```
-
-- Số tiền: kiểm tra `> 0` và là số hữu hạn trước khi ghi ví (BR-09 — số dư không âm).
-- Id từ param: `Number.isInteger(Number(id))` trước khi `BigInt(id)` (`BigInt('abc')` throw và sẽ thành 500).
-- Mảng từ client: kiểm tra `Array.isArray` và giới hạn độ dài.
+- Chỉ biến prefix `VITE_` được expose ra client — và **mọi thứ trong bundle đều công khai**. Không bao giờ đặt `JWT_SECRET`, password DB, key dịch vụ vào biến `VITE_*`.
+- `source_code/frontend/.env` không commit (`.gitignore` gốc đã chặn `.env`). Thêm biến mới → cập nhật `source_code/frontend/.env.example`.
 
 ## XSS
 
 - Vue escape mặc định khi dùng `{{ }}` — an toàn.
-- `v-html` chỉ dùng với nội dung tự sinh, **không** với dữ liệu từ user/API. Cần render HTML user → sanitize trước (vd. `dompurify`), và hỏi user trước khi thêm dependency.
-- Không `innerHTML = userInput`. Code legacy `js/auth.js` đang `innerHTML` với `user.fullName` — đó là prototype, đừng lặp lại pattern đó trong `frontend/`.
+- `v-html` chỉ dùng với nội dung tự sinh, **không** với dữ liệu từ user/API (tên, đánh giá, mô tả nhà xe...). Cần render HTML → sanitize trước (vd. `dompurify`), và hỏi user trước khi thêm dependency.
+- Không `innerHTML = ...`, không dựng URL `javascript:` từ dữ liệu user.
+- `:src`/`:href` từ dữ liệu user (avatar URL — BR-18) chỉ chấp nhận `http(s)`.
 
-## Token ở client
+## Dữ liệu gửi ra ngoài
 
-Session lưu `sessionStorage` key `pam_user` (kèm `token` nếu backend trả). `sessionStorage` đọc được bởi JS → XSS là đọc được session. Khi nào backend có auth thật, đề xuất chuyển sang httpOnly cookie.
+- Không gửi mã vé, SĐT, email tới dịch vụ bên thứ ba. Ảnh QR hiện lấy từ `api.qrserver.com` (nợ L-05) — code mới phải sinh QR tại trình duyệt bằng `qrcode` (đã có trong `package.json`).
+- Mọi request đi qua `utils/http/axios.js` → chỉ tới `VITE_API_BASE_URL`.
 
-Luôn truy cập qua `authStore`, không đọc `sessionStorage` rải rác.
+## Validate input
 
-## CORS & rate limiting
+Validate ở form cho UX (độ dài mật khẩu, PIN 6 số — BR-11, tối đa 5 ghế — BR-02), nhưng backend luôn validate lại. Hiện đúng message `error` server trả về thay vì message tự đoán.
 
-- `app.use(cors())` hiện mở cho **mọi origin**. Khi deploy thật phải giới hạn: `cors({ origin: process.env.CORS_ORIGIN })`.
-- **Chưa có rate limiting**. Endpoint login, OTP, thanh toán là mục tiêu brute-force — nếu user muốn siết, đề xuất `express-rate-limit` cho `/api/auth` và `/api/payments`.
+## PIN, OTP, mật khẩu
 
-## Lỗi & log
-
-- Không trả `e.message` của DB/Prisma về client (lộ schema). Trả `{ error: 'Lỗi server' }`, log chi tiết ở server.
-- Log đủ context để truy vết: module, `userId`, `bookingId`, thời gian. Không log toàn bộ `req.body` (chứa password/PIN).
+- Không lưu PIN/OTP/mật khẩu vào store, `localStorage`, `sessionStorage`, hay query string. Giữ trong `ref` cục bộ, xoá sau khi gửi.
+- Sai PIN/OTP/mật khẩu hiện tại → backend trả **400** (không phải 401) để không bị đăng xuất; hiện message và cho nhập lại.
+- Không `console.log` giá trị nhạy cảm.

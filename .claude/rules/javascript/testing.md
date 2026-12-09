@@ -1,66 +1,59 @@
 ---
 paths:
-  - "**/*.js"
-  - "**/*.mjs"
-  - "**/*.vue"
+  - "source_code/frontend/**/*.js"
+  - "source_code/frontend/**/*.mjs"
+  - "source_code/frontend/**/*.vue"
 ---
-# JavaScript / Vue — Testing
+# JavaScript / Vue — Testing (chỉ frontend)
 
-> Mở rộng từ [common/testing.md](../common/testing.md).
+> Mở rộng từ [common/testing.md](../common/testing.md). Test backend (JUnit) xem file đó.
 
 ## Trạng thái hiện tại (đọc trước)
 
-Dự án **chưa có hạ tầng test**: không `test` script, không test runner, không file test nào. Vì vậy:
+Frontend **chưa có hạ tầng test**: không `test` script, không test runner, không file test. Vì vậy:
 
-- **Không** báo "đã test" khi chỉ đọc code. Nói rõ là **review tĩnh** (đọc file + `grep`).
-- **Không** tự dựng cả hạ tầng test chỉ vì sửa 1 feature — hỏi user trước (cài devDependency, thêm script, thêm config là thay đổi ngoài phạm vi task).
-- Test **không chặn merge** ở dự án này. Gate chất lượng dựa vào review tĩnh đối sánh BR/SRS.
+- **Không** báo "đã test" khi chỉ đọc code hoặc chỉ `npm run build` sạch. Nói rõ là **review tĩnh + build**.
+- **Không** tự dựng hạ tầng test chỉ vì sửa 1 feature — hỏi user trước (cài devDependency, thêm script, thêm config là thay đổi ngoài phạm vi task).
+- Test **không chặn merge**. Gate chất lượng dựa vào review tĩnh đối sánh BR/SRS + kiểm thử thủ công theo `tai_lieu/05_kiem_thu/KE_HOACH_KIEM_THU.md`.
 
-Cách verify thực tế đang dùng:
-- Backend: `node --check js/routes/<file>.js` (kiểm syntax), đọc lại luồng, và **nhờ user chạy thử** endpoint rồi báo kết quả.
-- Frontend: `cd frontend && npm run dev` (hoặc `npm run build`) để chắc không lỗi compile, rồi user bấm thử trên UI.
+Cách verify thực tế:
+- `npm run build` trong `source_code/frontend` (compile sạch), hoặc `npm run dev` rồi **nhờ user bấm thử** trên UI với backend đang chạy.
+- Nêu rõ tài khoản role nào, URL nào, thao tác gì, kết quả mong đợi.
 
 ## Khi user yêu cầu thêm test
 
 Stack đề xuất (khớp Vite đã có):
 
-```bash
-# frontend/
+```powershell
+cd source_code\frontend
 npm i -D vitest @vue/test-utils jsdom
-
-# package.json (frontend)
-"scripts": { "test": "vitest" }
+# package.json → "scripts": { "test": "vitest" }
 ```
 
-Backend: `vitest` hoặc `node:test` (có sẵn trong Node ≥ 18, không cần cài gì) + `supertest` cho endpoint.
+Alias `@` cần khai báo cho Vitest (dùng chung `vite.config.js` là đủ nếu không tách config).
 
 Ưu tiên viết test cho, theo thứ tự giá trị:
-1. **Logic nghiệp vụ thuần** — tính tiền hoàn BR-04, giảm giá VIP BR-08, điều kiện VIP BR-07, giới hạn ghế BR-02. Đây là hàm thuần, dễ test, dễ sai.
-2. **Helper dùng chung** — `js/lib/*`.
-3. **Endpoint quan trọng** — booking, payment, wallet (cần DB test riêng, **không** chạy trên DB thật của user).
-4. **Composable** có timer/polling.
+1. **Hàm thuần** — ước tính hoàn tiền theo `REFUND_RATE`, format tiền/ngày, giới hạn ghế `MAX_SEATS_PER_BOOKING`.
+2. **Store** — `useAuthStore.setUser` giữ `token`; `useBookingStore` lưu/khôi phục `localStorage`.
+3. **Router guard** — `routerGuards.js` với `requiresAuth` / `role` / `disallowRoles` (BR-13).
+4. **View có timer/polling** — `SeatMapView`, `BookingView`: kiểm cleanup khi unmount.
 
 ## Cấu trúc test (AAA)
 
 ```js
 import { describe, it, expect } from 'vitest'
-import { calcRefund } from '../js/lib/refund'
+import { REFUND_RATE } from '@/constants/businessRules'
 
-describe('calcRefund (BR-04)', () => {
-  it('thu phí 10% và hoàn 90% vào ví', () => {
+describe('ước tính hoàn tiền (BR-04)', () => {
+  it('hoàn 90% và làm tròn xuống như backend', () => {
     // Arrange
-    const total = 500_000
+    const total = 333_333
 
     // Act
-    const { fee, refund } = calcRefund(total)
+    const refund = Math.floor(total * REFUND_RATE)
 
     // Assert
-    expect(fee).toBe(50_000)
-    expect(refund).toBe(450_000)
-  })
-
-  it('làm tròn phí về số nguyên VNĐ', () => {
-    expect(calcRefund(333_333).fee).toBe(33_333)
+    expect(refund).toBe(299_999)
   })
 })
 ```
@@ -70,9 +63,9 @@ describe('calcRefund (BR-04)', () => {
 Mô tả hành vi + mã BR khi có:
 
 ```js
-it('không cho chọn quá 5 ghế trong 1 lần đặt (BR-02)', () => {})
-it('trả 403 khi role ADMIN gọi API đặt vé (BR-13)', () => {})
-it('nhả ghế về AVAILABLE khi lock quá 5 phút (BR-01)', () => {})
+it('không cho chọn ghế thứ 6 (BR-02)', () => {})
+it('chuyển ADMIN về /admin khi vào /search (BR-13)', () => {})
+it('dừng polling sơ đồ ghế khi rời trang', () => {})
 ```
 
 Tránh `test1`, `should work`, `ok case`.
@@ -83,16 +76,14 @@ Tránh `test1`, `should work`, `ok case`.
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, it, expect, beforeEach } from 'vitest'
-import SeatMap from '../src/components/SeatMap.vue'
+import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
 
-describe('SeatMap', () => {
+describe('UserHeader', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('đánh dấu ghế BOOKED là không chọn được', () => {
-    const wrapper = mount(SeatMap, {
-      props: { seats: [{ id: 1, code: 'A1', status: 'BOOKED' }] }
-    })
-    expect(wrapper.find('[data-seat="A1"]').classes()).toContain('disabled')
+  it('hiện avatar cho mọi vai trò (BR-18)', () => {
+    const wrapper = mount(UserHeader, { global: { stubs: ['router-link'] } })
+    expect(wrapper.exists()).toBe(true)
   })
 })
 ```
@@ -101,15 +92,17 @@ Component dùng store → `setActivePinia(createPinia())` trong `beforeEach`, n�
 
 ## Mock API
 
+Mock ở tầng domain/service, không mock axios toàn cục:
+
 ```js
 import { vi } from 'vitest'
-vi.mock('../src/services/api', () => ({
-  default: { get: vi.fn().mockResolvedValue({ data: { trips: [] } }) }
+vi.mock('@/domains/pam/trip', () => ({
+  searchTrips: vi.fn().mockResolvedValue({ data: { trips: [] } }),
 }))
 ```
 
 ## Tuyệt đối không
 
-- **Không** chạy test ghi vào DB `pam_travel` thật của user. Test cần DB → tạo database riêng và nói user tự tạo.
+- **Không** chạy test (kể cả E2E) ghi vào DB `pam_travel` thật của user. Cần backend thật → database riêng, user tự tạo.
 - **Không** sửa test cho pass khi implementation sai — sửa implementation.
 - **Không** để test phụ thuộc thứ tự chạy hoặc dữ liệu seed sẵn có.

@@ -2,16 +2,16 @@
 
 ## Thực tế dự án: chưa có hạ tầng test
 
-Không có test runner, không `test` script, không file test. Vì vậy **test không chặn merge** ở dự án này, và tuyệt đối không được báo "đã test" khi chỉ đọc code.
+Backend Java không có `src/test`, không test dependency; frontend không có test runner, không `test` script. Vì vậy **test không chặn merge** ở dự án này, và tuyệt đối không được báo "đã test" khi chỉ đọc code hoặc chỉ compile/build sạch.
 
-Chi tiết cách verify, stack đề xuất khi user muốn thêm test, và mẫu test: [javascript/testing.md](../javascript/testing.md).
+Kiểm thử hiện là **thủ công** theo kịch bản [tai_lieu/05_kiem_thu/KE_HOACH_KIEM_THU.md](../../../tai_lieu/05_kiem_thu/KE_HOACH_KIEM_THU.md); lỗi ghi vào `NHAT_KY_LOI.md`. Mẫu test frontend: [javascript/testing.md](../javascript/testing.md).
 
 ## Cách verify thay thế (bắt buộc làm trước khi báo xong)
 
 1. **Review tĩnh** — đọc lại toàn bộ luồng vừa sửa, `grep` các call site bị ảnh hưởng.
-2. **Kiểm syntax** — backend: `node --check js/<file>.js`; frontend: `cd frontend && npm run build`.
-3. **Đối sánh BR** — mở `docs/BRD.md` §5, xác nhận từng rule liên quan được code đúng.
-4. **Liệt kê bước user tự thử** — nêu rõ endpoint/URL, dữ liệu mẫu, kết quả mong đợi. Báo cáo phải có mục này nếu thay đổi chạm luồng chạy được.
+2. **Kiểm compile** — backend: `mvn -B -q compile` trong `source_code/backend` (`JAVA_HOME` = JDK 21); frontend: `npm run build` trong `source_code/frontend`.
+3. **Đối sánh BR** — mở `tai_lieu/00_dau_vao/BRD.md` §5 (và `tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md` §5 nếu đụng hành vi đã đổi so với bản Express), xác nhận từng rule liên quan được code đúng.
+4. **Liệt kê bước user tự thử** — nêu rõ endpoint (Swagger `http://localhost:3001/swagger-ui.html`) / URL UI, tài khoản role nào, dữ liệu mẫu, kết quả mong đợi (mã HTTP + `error`). Báo cáo phải có mục này nếu thay đổi chạm luồng chạy được.
 
 Nói rõ trong báo cáo đâu là điều đã **verify** và đâu là điều mới **review tĩnh**.
 
@@ -19,10 +19,12 @@ Nói rõ trong báo cáo đâu là điều đã **verify** và đâu là điều
 
 Thứ tự ưu tiên (giá trị cao nhất trước):
 
-1. **Logic nghiệp vụ thuần** — tính phí hủy (BR-04), giảm giá VIP (BR-08), điều kiện lên VIP (BR-07), giới hạn ghế (BR-02). Hàm thuần, không cần DB, dễ sai nhất.
-2. **Helper dùng chung** — `js/lib/*`.
-3. **Endpoint** booking / payment / wallet — cần database test **riêng**, không bao giờ chạy trên `pam_travel` thật.
-4. **Composable** có timer/polling — kiểm cleanup.
+1. **Logic nghiệp vụ thuần** — tính phí hủy (BR-04, `BookingServiceImpl.cancel`), giá VIP (BR-08, `calcTotal`), điều kiện lên VIP (BR-07, `LoyaltyServiceImpl`), giới hạn ghế (BR-02). Không cần DB, dễ sai nhất → JUnit 5 + Mockito (đã có sẵn khi thêm `spring-boot-starter-test`).
+2. **Tiện ích dùng chung** — `common/util/*` (`DateUtil`, `OtpUtil`, `MoneyUtil`), `CurrentUser`.
+3. **Endpoint** booking / payment / wallet — `@SpringBootTest` + `MockMvc` với database test **riêng**, không bao giờ chạy trên `pam_travel` thật.
+4. **Frontend** — composable/view có timer/polling: kiểm cleanup (Vitest, xem `javascript/testing.md`).
+
+Thêm test là thêm dependency (`spring-boot-starter-test`, `vitest`) + thư mục `src/test` → hỏi user trước.
 
 ## TDD khi làm logic nghiệp vụ mới
 
@@ -34,7 +36,7 @@ Nếu đang viết hàm tính toán nghiệp vụ và đã có test runner:
 4. Chạy → phải PASS.
 5. Refactor.
 
-Không áp TDD cho việc dựng UI hay sửa route CRUD đơn giản — không đáng chi phí ở giai đoạn này.
+Không áp TDD cho việc dựng UI hay sửa endpoint CRUD đơn giản — không đáng chi phí ở giai đoạn này.
 
 ## Khi test fail
 
@@ -46,28 +48,31 @@ Không áp TDD cho việc dựng UI hay sửa route CRUD đơn giản — không
 
 Arrange → Act → Assert:
 
-```js
-it('thu phí 10% và hoàn 90% khi hủy vé (BR-04)', () => {
-  // Arrange
-  const total = 500_000
+```java
+@Test
+@DisplayName("Hoàn 90% làm tròn xuống khi hủy vé đã thanh toán (BR-04)")
+void refundNinetyPercentFloor() {
+    // Arrange
+    BigDecimal total = BigDecimal.valueOf(333_333);
 
-  // Act
-  const { fee, refund } = calcRefund(total)
+    // Act
+    long refund = total.multiply(BusinessRule.REFUND_RATE).setScale(0, RoundingMode.FLOOR).longValue();
 
-  // Assert
-  expect(fee).toBe(50_000)
-  expect(refund).toBe(450_000)
-})
+    // Assert
+    assertEquals(299_999, refund);
+}
 ```
+
+(Ví dụ minh hoạ — muốn test được gọn, tách phép tính trong service ra method/tiện ích thuần trước.)
 
 ## Đặt tên test
 
 Mô tả hành vi, kèm mã BR khi là rule nghiệp vụ:
 
-```js
-it('không cho chọn quá 5 ghế trong 1 lần đặt (BR-02)', () => {})
-it('trả 403 khi ADMIN gọi API đặt vé (BR-13)', () => {})
-it('nhả ghế về AVAILABLE khi lock quá 5 phút (BR-01)', () => {})
+```java
+@DisplayName("Không cho đặt quá 5 ghế trong 1 lần (BR-02)")
+@DisplayName("Trả 403 khi ADMIN gọi POST /api/bookings (BR-13)")
+@DisplayName("Nhả ghế về AVAILABLE khi lock quá 5 phút (BR-01)")
 ```
 
 Tránh tên kiểu `test1`, `should work`, `correct case`.

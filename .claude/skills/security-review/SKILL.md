@@ -183,23 +183,29 @@ res.setHeader('Set-Cookie', `session=${id}; HttpOnly; Secure; SameSite=Strict`)
 
 ### 7. Rate Limiting
 
-```js
-import rateLimit from 'express-rate-limit'
+Backend Spring Boot: dùng filter đếm request theo IP + user cho endpoint nhạy cảm (đăng nhập, OTP, PIN), ví dụ với thư viện `bucket4j` — **thêm dependency phải hỏi user** (xem `dependency-hygiene.md`).
 
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: 'Quá nhiều request'
-})
+```java
+// Phác thảo: OncePerRequestFilter giới hạn POST /api/auth/login theo IP
+@Component
+public class LoginRateLimitFilter extends OncePerRequestFilter {
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest req) {
+        return !("POST".equals(req.getMethod()) && "/api/auth/login".equals(req.getRequestURI()));
+    }
 
-app.use('/api/', limiter)
-
-// Endpoint đắt: limit chặt hơn
-const searchLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10
-})
-app.use('/api/search', searchLimiter)
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+            throws ServletException, IOException {
+        if (!bucketFor(req.getRemoteAddr()).tryConsume(1)) {
+            res.setStatus(429);
+            res.setContentType("application/json;charset=UTF-8");
+            res.getWriter().write("{\"error\":\"Thao tác quá nhiều lần, vui lòng thử lại sau\"}");
+            return;
+        }
+        chain.doFilter(req, res);
+    }
+}
 ```
 
 #### Bước verify
@@ -242,20 +248,22 @@ catch (error) {
 
 ### 9. Bảo mật dependency
 
-```bash
-# Backend (goc du an)
-npm audit
-npm audit fix
-npm outdated
+```powershell
+# Backend (source_code/backend) — xem cây dependency, version do spring-boot-starter-parent quản lý
+mvn -B dependency:tree
+mvn -B versions:display-dependency-updates   # plugin tải từ Maven Central khi chạy
 
-# Frontend
-cd frontend && npm audit && npm outdated
+# Frontend (source_code/frontend)
+npm audit
+npm outdated
 ```
+
+Quét CVE cho Maven (OWASP `dependency-check-maven`) chưa cấu hình — muốn thêm thì hỏi user.
 
 #### Bước verify
 - [ ] Dependency được cập nhật.
-- [ ] `npm audit` / OWASP scan không có CVE nghiêm trọng.
-- [ ] Lock file đã commit.
+- [ ] `npm audit` (frontend) / OWASP dependency-check (backend, nếu đã cấu hình) không có CVE nghiêm trọng.
+- [ ] `package-lock.json` đã commit; version Maven khai báo cố định ở parent `pom.xml`.
 - [ ] Bật Dependabot.
 
 ## Test bảo mật tự động
@@ -315,23 +323,26 @@ test('enforce rate limit', async () => {
 
 ## Bối cảnh Pam Travel — đọc trước khi áp checklist
 
-Checklist trên là chuẩn chung. Trạng thái thật của dự án:
+Checklist trên là chuẩn chung. Trạng thái thật của dự án (backend Spring Boot, frontend Vue):
 
 | Mục | Hiện trạng | Hành động |
 |---|---|---|
-| 1. Secret | `.env` + `.gitignore` OK | Biến mới → cập nhật `.env.example`. Không đặt secret vào `VITE_*` |
-| 2. Validate input | Có ở phần lớn endpoint | Luôn validate ở backend, không chỉ UI |
-| 3. SQL injection | Prisma an toàn; **`POST /query` legacy nhận SQL thô từ client** | Không dùng, không mở rộng; đề xuất xoá cùng `js/db.js` |
-| 4. Auth/Authz | **KHÔNG có middleware verify token**; `userId` do client gửi (IDOR) | Ràng buộc `user_id` trong `where`, `role` đọc từ DB, và **nêu rõ giới hạn** |
-| 5. XSS | Vue escape mặc định | Không `v-html` dữ liệu user chưa sanitize |
-| 6. CSRF | Không có; cũng không dùng cookie auth nên bề mặt hẹp | Chỉ xử lý nếu chuyển sang cookie |
-| 7. Rate limiting | **Không có** | Đề xuất `express-rate-limit` cho `/api/auth`, `/api/payments` khi user muốn siết |
-| 8. Lộ dữ liệu | Dùng `include: true` dễ lộ `password_hash` | Dùng `select` liệt kê cột, không trả record Prisma thô |
-| 9. Dependency | `npm audit` ở cả 2 workspace | Không tự nâng major (xem `dependency-hygiene.md`) |
+| 1. Secret | `source_code/backend/.env` (đã `.gitignore`), đọc qua `application.yml`; `JwtTokenProvider` dừng app nếu `JWT_SECRET` < 32 byte | Biến mới → cập nhật `.env.example`. Không đặt secret vào `VITE_*` |
+| 2. Validate input | Trong service, ném `BusinessException.badRequest(...)` | Luôn validate ở service, không chỉ UI |
+| 3. SQL injection | Spring Data JPA (derived query/JPQL/native có `:param`); route `POST /query` cũ **đã bỏ** | Không nối chuỗi vào `@Query`/`createNativeQuery` |
+| 4. Auth/Authz | **Có** JWT (`JwtAuthenticationFilter` nạp lại user mỗi request), role ở `SecurityConfig`, chống IDOR bằng `CurrentUser.assertSelf/assertSelfOrAdmin` | Endpoint mới: kiểm path rơi vào quy tắc nào; API nhận `userId` phải `assertSelf`; BR theo role kiểm trong service bằng role từ DB |
+| 5. XSS | Vue escape mặc định; JWT nằm ở `sessionStorage` (L-10) nên XSS = lộ token | Không `v-html` dữ liệu user chưa sanitize |
+| 6. CSRF | Tắt (`csrf.disable()`) — hợp lý vì auth bằng Bearer header, không cookie | Chỉ xem lại nếu chuyển sang cookie |
+| 7. Rate limiting | **Không có** (L-08) | Đề xuất filter / `bucket4j` cho login, OTP, PIN khi user muốn siết |
+| 8. Lộ dữ liệu | Response là record `XxxSdo` qua mapper; 500 → `"Lỗi server"` | Không trả entity JPA (lộ `passwordHash`, `paymentPin`); không log PIN/OTP/token |
+| 9. Dependency | Maven (parent pom) + npm (`source_code/frontend`) | Không tự nâng major (xem `dependency-hygiene.md`) |
 
 Thêm cho dự án này:
-- **PIN / OTP** (BR-11, BR-12): PIN bcrypt hash; OTP 6 số hiệu lực 5 phút, kiểm tra bằng **thời gian server**. Không log PIN/OTP/hash.
-- **Tiền** (BR-04, BR-09): mọi thay đổi số dư nằm trong `$transaction`, dùng `{ increment }`/`{ decrement }`, chặn số dư âm bằng điều kiện trong `where`.
-- **CORS**: `app.use(cors())` đang mở cho mọi origin — nhắc khi bàn deploy.
+- **PIN / OTP** (BR-11, BR-12): PIN bcrypt (`BCryptPasswordEncoder(10)`, đọc được hash `$2b$` cũ); OTP 6 số từ `OtpUtil` (SecureRandom, so sánh hằng thời gian), hạn 5 phút theo **giờ server**. OTP đang lưu plaintext trong `notifications.content` (L-09). `OTP_EXPOSE_IN_RESPONSE` phải `false` ở production.
+- **Sai PIN/OTP/mật khẩu hiện tại → 400**, không 401 (401 làm frontend đăng xuất). Đăng nhập sai vẫn là 401.
+- **Tiền** (BR-04, BR-09): mọi thay đổi số dư đi qua `WalletService.credit/debit` sau `UserRepo.findByIdForUpdate`, trong `@Transactional`; giữ ghế bằng `TripSeatStatusRepo.tryLockSeat`.
+- **CORS**: giới hạn theo `CORS_ALLOWED_ORIGINS` (mặc định `http://localhost:5173`).
+- **QR vé**: đang gửi mã vé tới `api.qrserver.com` (L-05) — code mới dùng `qrcode` tại trình duyệt.
+- **Đăng nhập** phân biệt "Tài khoản không tồn tại" / "Mật khẩu không đúng" (`AuthServiceImpl.login`) → dò được user tồn tại; gộp message là thay đổi hành vi UI, hỏi user trước.
 
 Sửa những mục kiến trúc trên là thay đổi lớn → **hỏi user trước**, nhưng **phải nêu** khi làm việc trong phạm vi liên quan.

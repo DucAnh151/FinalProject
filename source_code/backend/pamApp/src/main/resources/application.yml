@@ -1,0 +1,44 @@
+# Đọc biến môi trường từ file .env ở thư mục chạy lệnh (source_code/backend)
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: pam-travel
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:pam_travel}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # KHÔNG để Hibernate sửa schema: DB là dữ liệu thật, đổi schema bằng file SQL trong source_code/sql/DDL
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        default_batch_fetch_size: 50
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: Asia/Ho_Chi_Minh
+
+server:
+  port: ${PORT:3001}
+
+pam:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:1440}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  otp:
+    expose-in-response: ${OTP_EXPOSE_IN_RESPONSE:true}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    vn.pam: INFO

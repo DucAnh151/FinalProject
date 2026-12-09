@@ -20,3 +20,17 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
 - **Ghi chú**:
   - Bản gốc nằm ở `Claude/.claude` (git-tracked, commit `b45374a`) — đã xoá khỏi working tree, phục hồi được bằng `git checkout -- Claude`.
   - Nợ kỹ thuật được ghi lại trong `CLAUDE.md` và `rules/common/security.md` là **mô tả hiện trạng**, chưa fix gì. Cần quyết định của user trước khi thêm middleware auth / rate limiting / dọn `POST /query`.
+
+## 2026-12-09 — Tái cấu trúc theo mẫu PBH, chuyển backend sang Spring Boot
+
+- **Phạm vi**: toàn repo — `source_code/{backend,frontend,sql}`, `tai_lieu/`, `README.md`, `.gitignore`, `.claude/`.
+- **Thay đổi chính**:
+  - Backend viết lại bằng Java 21 + Spring Boot 3.4 (Maven `pamGeneral` + `pamApp`), 60 endpoint + 2 scheduler, giữ nguyên hợp đồng JSON; thêm JWT thật + kiểm sở hữu `userId`. Xoá `js/`, `package.json` gốc, `prisma/`.
+  - Frontend chuyển sang `source_code/frontend`, tổ chức kiểu `tpbh_web` (`views/<khu-vuc>`, `services/app`, `domains/pam`, `store/modules`, `utils/http`, `locales`, `constants`, alias `@`). Xoá prototype HTML (`index.html`, `login.html`, `pages/`, `css/`, `update-trip.js`), `assets/` trùng, file template Vite.
+  - SQL tách `DDL` (sinh offline từ schema cũ, idempotent) / `DML` (seed) / `views` / `congthuctinhtoan` (BR-04, BR-07, BR-08). Tài liệu `docs/` → `tai_lieu/00_dau_vao`, viết mới `tai_lieu/00…06`.
+- **Lý do**: yêu cầu user — thống nhất cấu trúc với dự án PBH, BE dùng Java.
+- **Ghi chú**:
+  - Đã verify: `mvn package` (JDK 21), khởi động với DB giả, `npm run build`. **Chưa** chạy backend với DB thật, **chưa** chạy file SQL nào.
+  - Thay đổi hành vi so với Express: `tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md` §5. Lỗi/tồn đọng: `tai_lieu/05_kiem_thu/NHAT_KY_LOI.md`.
+  - User cần: tạo `.env` cho backend/frontend; cập nhật `.claude/settings.local.json` (đường dẫn `.env` mới, bỏ quyền prisma, thêm `mvn`); quyết định thư mục `PBH/` (đang `.gitignore`).
+  - Viết hướng dẫn setup từng bước (Windows) trong `source_code/sql/README.md`, `source_code/backend/README.md`, `source_code/frontend/README.md`.

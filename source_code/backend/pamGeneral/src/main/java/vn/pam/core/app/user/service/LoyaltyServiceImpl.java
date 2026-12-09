@@ -1,0 +1,41 @@
+package vn.pam.core.app.user.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import vn.pam.common.constant.AppStatus;
+import vn.pam.common.constant.BusinessRule;
+import vn.pam.core.app.user.entity.User;
+import vn.pam.core.app.wallet.repo.WalletTransactionRepo;
+
+@Service
+@RequiredArgsConstructor
+public class LoyaltyServiceImpl implements LoyaltyService {
+
+    private final WalletTransactionRepo walletTransactionRepo;
+
+    @Override
+    public void addTicketsAndEvaluate(User user, int newTickets) {
+        user.setTotalTickets(user.ticketCount() + newTickets);
+        evaluateByTrips(user);
+    }
+
+    @Override
+    public void evaluateByTrips(User user) {
+        if (user.ticketCount() >= BusinessRule.VIP_TICKET_THRESHOLD
+                || user.tripCount() >= BusinessRule.VIP_TICKET_THRESHOLD) {
+            user.setLoyaltyTier(AppStatus.Loyalty.VIP);
+        }
+    }
+
+    @Override
+    public void evaluateByTopup(User user) {
+        if (user.isVip()) {
+            return;
+        }
+        long totalTopup = walletTransactionRepo
+                .sumAmountByUserIdAndType(user.getId(), AppStatus.WalletTxn.TOPUP).longValue();
+        if (totalTopup >= BusinessRule.VIP_TOPUP_THRESHOLD) {
+            user.setLoyaltyTier(AppStatus.Loyalty.VIP);
+        }
+    }
+}

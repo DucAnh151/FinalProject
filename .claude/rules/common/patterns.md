@@ -2,7 +2,7 @@
 
 ## Dùng cái đã có trong repo trước khi viết mới
 
-1. `grep` tìm route/helper/component đã làm việc tương tự (`js/routes/`, `js/lib/`, `frontend/src/views/`).
+1. `grep` tìm controller/service/util/component đã làm việc tương tự (`pamApp/.../web/controller/`, `pamGeneral/.../core/app/*/service/`, `pamGeneral/.../common/util/`, `source_code/frontend/src/views/`, `src/services/app/`).
 2. Nếu có → clone pattern đó, giữ cấu trúc nhất quán với codebase.
 3. Nếu không → tìm giải pháp đã được kiểm chứng ngoài repo (xem skill `search-first`), đánh giá về bảo mật, maintain, mức phù hợp.
 4. Chỉ tự viết khi hai bước trên không ra gì.
@@ -13,60 +13,61 @@ Nhất quán quan trọng hơn "đẹp hơn một chút": một pattern lạ n�
 
 ```
 Request
-  → js/server.js          mount route theo prefix /api/<domain>
-  → js/routes/<domain>.js validate input → gọi Prisma → build response
-  → js/lib/<helper>.js    logic nghiệp vụ dùng chung (nhận prisma/tx làm tham số)
-  → Prisma Client         truy cập PostgreSQL
+  → JwtAuthenticationFilter          đọc Bearer, nạp lại user từ DB, kiểm is_active
+  → SecurityConfig                   quy tắc theo role (TKCT §1)
+  → pamApp  web/controller/XxxController   nhận tham số, CurrentUser.assertSelf(...), gọi service
+  → pamGeneral core/app/<domain>/service/XxxServiceImpl   @Transactional, kiểm BR, ném BusinessException
+  → XxxRepo / XxxMapper              JPA ↔ PostgreSQL, entity → XxxSdo
+Lỗi → GlobalExceptionHandler → { "error": "..." }
 ```
 
 ```
 UI
-  → frontend/src/views/<X>View.vue       render + xử lý tương tác
-  → frontend/src/stores/<x>Store.js      state dùng chung + action gọi API
-  → frontend/src/services/api.js         axios instance duy nhất
+  → src/views/<khu-vuc>/XxxView.vue      render + xử lý tương tác
+  → src/store/modules/<x>.js             state dùng chung (auth, booking, ui)
+  → @/domains/pam/<domain>               = src/services/app/<domain>.js
+  → src/utils/http/axios.js              axios instance duy nhất
 ```
 
-Giữ đúng hướng phụ thuộc: view → store → api. View **không** tự dựng request riêng; store **không** chứa logic render.
+Giữ đúng hướng phụ thuộc: controller → service → repo; view → store/domain → http. Controller **không** gọi repo; view **không** tự dựng request; store **không** chứa logic render.
 
 ## Định dạng API Response của dự án
 
-Convention thực tế (không phải envelope generic):
+Hợp đồng giữ nguyên từ bản Express cũ (frontend không phải đổi logic) — không phải envelope generic:
 
-```js
-// Thành công
-res.json({ success: true, user: {...} })
-res.json({ trips: [...] })
-res.status(201).json({ success: true, bookingId: 123 })
+```java
+// Thành công: record XxxSdo có success + dữ liệu, hoặc object/list domain
+return new CreateBookingSdo(true, booking.getId(), AppStatus.Booking.PENDING, expiresAt); // 201
+return SuccessSdo.ok("Đã cập nhật mật khẩu thành công");   // { success: true, message }
+return bookingService.myBookings(userId);                  // [ ... ]
 
 // Lỗi — key luôn là `error`, message tiếng Việt
-res.status(400).json({ error: 'Thiếu thông tin tìm kiếm' })
+throw BusinessException.badRequest("Thiếu thông tin tìm kiếm");
 ```
 
-Frontend đọc `err.response?.data?.error`. Endpoint mới phải giữ đúng key `error`, nếu không UI sẽ hiện thông báo rỗng.
+Frontend đọc `err.response?.data?.error`. Endpoint mới phải đi qua `BusinessException`/`GlobalExceptionHandler` để giữ đúng key `error`, nếu không UI sẽ hiện thông báo rỗng. Danh sách đầy đủ: `tai_lieu/04_thiet_ke/TKCT.md`.
 
 Danh sách có phân trang → trả kèm `total` để UI dựng pager.
 
-## Helper nhận `prisma` hoặc `tx` làm tham số
+## Logic dùng chung = service nhận transaction của caller
 
-Logic nghiệp vụ dùng chung phải chạy được cả trong và ngoài transaction:
+Logic nghiệp vụ dùng ở nhiều chỗ đặt thành service riêng, method `@Transactional` (propagation mặc định `REQUIRED` → tham gia transaction của caller):
 
-```js
-// js/lib/bookingConfirm.js
-async function confirmBooking(db, bookingId) {
-  // db là `prisma` hoặc `tx` — gọi được từ cả 2 ngữ cảnh
-}
-module.exports = { confirmBooking };
+```java
+// WalletService — debit gọi từ PaymentServiceImpl (trả bằng ví), credit từ BookingServiceImpl.cancel (hoàn 90%)
+/** Trừ ví, không cho âm (BR-09). Phải gọi trong transaction. */
+User debit(Long userId, long amount, String type, String description, Long bookingId);
 ```
 
-Đừng `require` prisma instance riêng bên trong helper — sẽ thoát ra ngoài transaction và mất tính atomic (BR-03).
+Mẫu: `BookingConfirmService` (xác nhận đơn), `LoyaltyService` (xét VIP), `WalletService.credit/debit`, `BookingReleaser` (`@Component` không tự mở transaction — "phải gọi trong transaction"). Cần transaction riêng cho từng phần tử → gọi qua **bean khác** (scheduler gọi `BookingExpiryService.expireBooking` cho từng đơn); gọi method `@Transactional` của chính class qua `this` thì proxy Spring bị bỏ qua.
 
 ## Hằng số nghiệp vụ
 
-Mọi con số đến từ BR phải có tên và chú thích mã BR. Dùng ở nhiều file → `js/lib/constants.js` và `frontend/src/constants.js`, giữ 2 bên khớp giá trị. Chi tiết: [javascript/patterns.md](../javascript/patterns.md).
+Mọi con số đến từ BR phải có tên và chú thích mã BR: backend `common/constant/BusinessRule.java`, frontend `src/constants/businessRules.js`, công thức SQL `source_code/sql/congthuctinhtoan/`. Giữ các nơi khớp giá trị. Chi tiết: [java-spring-style.md](../java-spring-style.md), [javascript/patterns.md](../javascript/patterns.md).
 
 ## Idempotent cho thao tác lặp
 
-Job chạy theo interval (`seatUnlocker`, `tripCloser`) và file SQL migration phải **chạy nhiều lần cho cùng kết quả**:
+Scheduler chạy theo chu kỳ (`SeatUnlockerScheduler`, `TripCloserScheduler`) và file SQL migration phải **chạy nhiều lần cho cùng kết quả**:
 
-- Job: điều kiện trạng thái nằm trong `where` (`status: 'PENDING'`, `locked_until: { lt: now }`) → chạy lại không làm sai dữ liệu.
-- SQL: `IF NOT EXISTS` / `WHERE NOT EXISTS` / kiểm tra cột trước khi `ALTER` (xem skill `db-change`).
+- Scheduler: điều kiện trạng thái nằm trong `WHERE` (`status = 'PENDING' AND expires_at < now`), kiểm lại trạng thái sau khi khoá bản ghi → chạy lại không làm sai dữ liệu.
+- SQL: `IF NOT EXISTS` / `WHERE NOT EXISTS` / kiểm `pg_constraint` trước khi `ADD CONSTRAINT` (xem skill `db-change`).

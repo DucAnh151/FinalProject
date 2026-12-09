@@ -2,63 +2,78 @@
 
 Website đặt vé xe khách trực tuyến: tìm chuyến → chọn ghế (sơ đồ thời gian thực) → đặt vé → thanh toán → vé QR. 3 vai trò: `CUSTOMER`, `DRIVER`, `ADMIN`.
 
+> Dự án đã tái cấu trúc: backend Express/Prisma cũ (`js/`, `prisma/`), `docs/` và prototype HTML tĩnh **đã bị xoá**. Bản đồ cũ → mới: [tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md](../tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md) §2–§3. Đừng tìm hay tạo lại các đường dẫn cũ.
+
 ## Stack công nghệ
 
-- **Backend:** `js/` — Node.js + **Express 4** (CommonJS, `require`), chạy tại `http://localhost:3001`, mọi API dưới prefix `/api`.
-  - DB access: **Prisma Client 5.22** (`@prisma/client`) là đường chính. `pg` `Pool` chỉ còn ở `js/server.js` (route legacy `/login`, `/register`, `/query`, `/health`).
-  - Mount route trong [js/server.js](../js/server.js). Mỗi domain 1 file trong [js/routes/](../js/routes/): `auth`, `trips`, `bookings`, `payments`, `tickets`, `admin`, `driver`, `wallet`, `landing`, `reviews`.
-  - Background job: [js/jobs/seatUnlocker.js](../js/jobs/seatUnlocker.js) (60 giây — nhả ghế/booking hết hạn), [js/jobs/tripCloser.js](../js/jobs/tripCloser.js) (5 phút — đóng chuyến trước giờ chạy 60 phút).
-  - Helper dùng chung: [js/lib/bookingConfirm.js](../js/lib/bookingConfirm.js).
-  - Bcrypt cho password và PIN ví. `dotenv` đọc `.env` ở gốc.
-- **Frontend:** `frontend/` — **Vue 3.5 + Vite 8**, **JavaScript thuần (KHÔNG TypeScript)**, Composition API.
-  - State: **Pinia 3** — [authStore](../frontend/src/stores/authStore.js), [bookingStore](../frontend/src/stores/bookingStore.js), [uiStore](../frontend/src/stores/uiStore.js).
-  - HTTP: axios instance duy nhất [frontend/src/services/api.js](../frontend/src/services/api.js) (baseURL `VITE_API_BASE_URL`, tự gắn `Bearer`, 401 → về `/login`).
-  - Router: [frontend/src/router/index.js](../frontend/src/router/index.js) — route guard theo `meta.requiresAuth` / `meta.role` / `meta.disallowRoles` / `meta.guestOnly`.
-  - CSS: vanilla CSS trong `<style scoped>` + [frontend/src/style.css](../frontend/src/style.css). **Không có** UI framework (không Ant Design / Tailwind / Element).
-  - QR vé: `qrcode`.
-- **Database:** PostgreSQL, database `pam_travel`, schema `public`, 21 bảng. Schema chuẩn: [prisma/schema.prisma](../prisma/schema.prisma). Seed: [sql/seed_data_optimized.sql](../sql/seed_data_optimized.sql).
-- **Tài liệu nghiệp vụ (nguồn chuẩn):** [docs/BRD.md](../docs/BRD.md), [docs/SRS.md](../docs/SRS.md), `docs/Tổng quan dữ liệu .md`, [README.md](../README.md) (lộ trình 9 task frontend).
-
-### Code legacy — KHÔNG mở rộng
-
-`index.html`, `login.html`, `pages/*.html`, `css/`, [js/db.js](../js/db.js), [js/auth.js](../js/auth.js), `update-trip.js` là prototype HTML tĩnh có **trước** khi dựng `frontend/`. Giữ nguyên để tham khảo; feature mới **luôn** làm trong `frontend/` (Vue). Khi sửa backend, đừng thêm logic mới vào các route legacy trong `js/server.js` — tạo/sửa trong `js/routes/*.js`.
+- **Backend:** [source_code/backend](../source_code/backend) — **Java 21 · Spring Boot 3.4.11** · Spring Data JPA (Hibernate 6) · Spring Security (JWT, jjwt 0.12) · springdoc-openapi · Lombok. Maven multi-module, cổng `3001`, mọi API dưới `/api`.
+  - `pamGeneral` (thư viện nghiệp vụ): `vn.pam.core.app.<domain>.{entity,repo,model,mapper,service}`, `vn.pam.common.{constant,exception,model,util}`, `vn.pam.config.security(.jwt)`.
+  - `pamApp` (ứng dụng chạy): `vn.pam.web.controller(.admin)`, `vn.pam.scheduler`, `vn.pam.config.GlobalExceptionHandler`, `application.yml`.
+  - Đặt tên: `XxxRepo` (JpaRepository), `XxxRepoCustom/Impl` (native query), `XxxSdi`/`XxxSdo` (record input/output), `XxxService` + `XxxServiceImpl`, mapper `@Component` viết tay.
+  - Lỗi: `BusinessException(HttpStatus, msg)` → `GlobalExceptionHandler` → `{ "error": "..." }`. Hằng số BR: `common/constant/BusinessRule.java`; trạng thái: `AppStatus.java`.
+  - Scheduler: `SeatUnlockerScheduler` (60 giây — BR-01), `TripCloserScheduler` (5 phút — BR-06).
+  - Bảo mật: `JwtAuthenticationFilter` + `SecurityConfig` (quy tắc theo role) + `CurrentUser.assertSelf/assertSelfOrAdmin` (chống IDOR).
+  - `ddl-auto: none`, `open-in-view: false`. `.env` ở `source_code/backend/.env` (mẫu `.env.example`). Swagger: `http://localhost:3001/swagger-ui.html`.
+- **Frontend:** [source_code/frontend](../source_code/frontend) — **Vue 3.5 + Vite 8 + Pinia 3**, **JavaScript thuần (KHÔNG TypeScript)**, Composition API, **không** UI framework.
+  - `src/views/{home,user,booking,admin,driver}/`, `components/GlobalHeader|GlobalFooter/`.
+  - Gọi API: `services/app/<domain>.js` → re-export ở `domains/pam/<domain>/index.js`; view import `import * as bookingApi from '@/domains/pam/booking'`.
+  - axios instance duy nhất: `utils/http/axios.js` (baseURL `VITE_API_BASE_URL`, gắn `Bearer`, 401 → `/login`).
+  - Store: `store/modules/{auth,booking,ui}.js`. Router: `router/index.js` + `router/routerGuards.js`.
+  - `constants/businessRules.js` (khớp `BusinessRule.java`), `locales/{vi,en}.js`, `style/global.css`. Alias `@` → `src/` **đã cấu hình**.
+  - `.env`: `source_code/frontend/.env` (`VITE_API_BASE_URL=http://localhost:3001/api`).
+- **Database:** PostgreSQL `pam_travel`, schema `public`, 21 bảng. Script: [source_code/sql](../source_code/sql/README.md) — `DDL/`, `DML/`, `views/`, `congthuctinhtoan/`. Không còn Prisma.
+- **Tài liệu (nguồn chuẩn):** [tai_lieu/](../tai_lieu/README.md)
+  - Nghiệp vụ: `tai_lieu/00_dau_vao/{BRD,SRS,TONG_QUAN_DU_LIEU}.md`.
+  - Kiến trúc: `tai_lieu/00_dau_vao/kien_truc/{KIEN_TRUC_BACKEND,KIEN_TRUC_FRONTEND,KIEN_TRUC_CSDL}.md`.
+  - Giải pháp: `tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md` (§5 thay đổi hành vi), `PHU_LUC_NGHIEP_VU.md` (BR → vị trí code).
+  - Thiết kế: `tai_lieu/04_thiet_ke/TKCT.md` (60 endpoint + phân quyền), `TKCSDL.md`, `tasks/_TEMPLATE_system-design.md`.
+  - Kiểm thử: `tai_lieu/05_kiem_thu/{KE_HOACH_KIEM_THU,NHAT_KY_LOI}.md`. Cài đặt: `tai_lieu/06_ban_giao/HUONG_DAN_CAI_DAT.md`.
 
 ## Môi trường
 
-Chạy local trên **Windows** (PowerShell). Không VPN, không Docker, không CI — mọi thứ chạy trực tiếp trên máy.
+Chạy local trên **Windows** (PowerShell). Không VPN, không Docker, không CI. Máy mặc định JDK 17 → phải đặt `JAVA_HOME` sang JDK 21 trước khi build:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.11"
+```
 
 | Lệnh | Ở đâu | Mục đích |
 |---|---|---|
-| `npm run dev` | gốc dự án | Backend qua nodemon (auto-reload) |
-| `npm start` | gốc dự án | Backend bằng node |
-| `npm run dev` | `frontend/` | Vite dev server |
-| `npm run build` | `frontend/` | Build production |
-| `npx prisma generate` | gốc dự án | Sinh lại Prisma Client sau khi đổi schema |
-| `npx prisma db pull` | gốc dự án | Đồng bộ `schema.prisma` từ DB thật |
+| `mvn -B -q compile` | `source_code/backend` | Kiểm biên dịch nhanh |
+| `mvn -B -DskipTests package` | `source_code/backend` | Build `pamApp/target/pam-travel.jar` |
+| `java -jar pamApp\target\pam-travel.jar` | `source_code/backend` | Chạy backend (đọc `.env` ở thư mục hiện tại) |
+| `npm run dev` | `source_code/frontend` | Vite dev server (cổng 5173) |
+| `npm run build` | `source_code/frontend` | Build production / kiểm compile |
 
-**Được phép tự chạy:** `npm run dev`/`build` (frontend), `npx prisma generate`, `npx prisma validate`, `node --check <file>`, `git` read-only.
+`.mvn/maven.config` ép dùng `.mvn/settings.xml` (Maven Central) — chạy `mvn` **trong** `source_code/backend`.
 
-**KHÔNG tự chạy:** lệnh ghi vào DB — `npx prisma db push`, `prisma migrate`, `psql`, chạy file SQL. DB là dữ liệu thật của user → **sinh file SQL để user tự chạy** (xem skill `db-change`).
+**Được phép tự chạy:** `mvn -B -q compile`, `mvn -B -DskipTests package`, `npm run build` / `npm run dev` trong `source_code/frontend`, `git` read-only.
 
-`.env` ở gốc (xem [.env.example](../.env.example)): `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `PORT`. Prisma cần thêm `DATABASE_URL`. Frontend: `frontend/.env` với `VITE_API_BASE_URL`.
+**KHÔNG tự chạy:** `psql`, chạy file `.sql`, hay bất cứ lệnh nào ghi vào DB. DB là dữ liệu thật của user → **sinh file SQL để user tự chạy** (skill `db-change`). Không đọc nội dung file `.env`.
 
 ## ⚠️ Nợ kỹ thuật phải biết trước khi code
 
-1. **Backend chưa verify token.** `JWT_SECRET` có trong `.env.example` nhưng **không có middleware auth nào** trong `js/`. Frontend gửi `Authorization: Bearer` nhưng backend bỏ qua; mọi endpoint tin `userId` do client gửi trong body/query/param → bất kỳ ai cũng gọi được API của người khác (IDOR). **Không được mô tả hệ thống như đã có authentication.** Khi thêm endpoint đụng dữ liệu người dùng hoặc tiền: nêu rõ rủi ro này trong báo cáo; nếu user muốn fix, đề xuất middleware `verifyToken` dùng chung cho `js/routes/*`.
-2. **BigInt.** Prisma map `BIGSERIAL` → `BigInt`, `JSON.stringify` sẽ throw. `js/server.js` đã patch `BigInt.prototype.toJSON`, nhưng convention trong route là **convert tường minh**: `id: Number(row.id)`. Giữ đúng convention này cho code mới.
-3. **Múi giờ.** Ngày từ client là chuỗi `YYYY-MM-DD` theo giờ VN. Luôn parse bằng template literal có hậu tố `+07:00` (xem `js/routes/trips.js`) — đừng dùng `new Date(date)` (bị hiểu là UTC, lệch ngày).
-4. **`new PrismaClient()` mỗi file route.** Mỗi `js/routes/*.js` tự khởi tạo một instance. Chưa gộp — **đừng thêm instance mới ở file khác**; nếu refactor thì gộp về một singleton dùng chung và sửa hết một lượt.
-5. **Chưa có test, chưa có lint.** Không có `test`/`lint` script. Đừng hứa "đã test" khi chỉ đọc code — self-review bằng `grep`/đọc file và nói rõ là review tĩnh.
+(Lỗi đã biết ghi ở `tai_lieu/05_kiem_thu/NHAT_KY_LOI.md`.) Lỗ hổng "backend không verify token / IDOR" của bản Express **đã được sửa** — đừng mô tả lại như nợ hiện hành.
 
-## Business Rules (BR) — nguồn chuẩn: [docs/BRD.md](../docs/BRD.md) §5
+1. **Không có rate limiting** cho đăng nhập / OTP / PIN (L-08) → brute-force được. Nêu khi sửa luồng auth/thanh toán.
+2. **OTP lưu plaintext** trong `notifications.content` (JSON) (L-09). `OTP_EXPOSE_IN_RESPONSE` mặc định `true` (dev) — production phải `false`.
+3. **Phiên + JWT ở `sessionStorage`** (`pam_user`) (L-10) → XSS đọc được token.
+4. **Ảnh QR vé lấy từ `api.qrserver.com`** (L-05, CH-06) → mã vé gửi ra bên thứ ba; repo đã có `qrcode`.
+5. **Chưa có test tự động, chưa có lint** (Java: chưa có `src/test`). Build/compile sạch **không phải** "đã test" — nói rõ là review tĩnh + compile.
+6. **BR-07 lệch BRD:** `LoyaltyServiceImpl.evaluateByTrips` còn xét `total_trips ≥ 10` (L-06, câu hỏi mở CH-05). Đừng tự "sửa" khi chưa có quyết định.
+7. **SeatMapView** gửi `pickupStopId`/`dropoffStopId` mặc định `1`/`2` khi tuyến không có điểm dừng → backend trả 400 (L-07).
+8. **Múi giờ:** client gửi ngày `YYYY-MM-DD` theo giờ VN. Backend parse bằng `DateUtil.startOfVnDay(...)` / `DateUtil.parseDateTime(...)` (`Asia/Ho_Chi_Minh`); DB lưu `TIMESTAMPTZ` ↔ `Instant`. Đừng dùng `LocalDate.atStartOfDay()` không zone hay `ZoneId.systemDefault()`.
+9. **View frontend quá lớn:** `AdminView.vue` (~2200 dòng), `DriverView.vue`, `LandingView.vue`, `MyTicketsView.vue` > 800 dòng. Thêm tính năng lớn → tách component thay vì nối tiếp.
 
-Code đang tham chiếu BR bằng comment (`// BR-04 ...`). Khi sửa logic nghiệp vụ, **đọc BR tương ứng trước**:
+## Business Rules (BR) — nguồn chuẩn: [tai_lieu/00_dau_vao/BRD.md](../tai_lieu/00_dau_vao/BRD.md) §5
+
+Code tham chiếu BR bằng comment/Javadoc (`// BR-04 ...`); vị trí từng BR trong code: `tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md`. Khi sửa logic nghiệp vụ, **đọc BR tương ứng trước**:
 
 | Mã | Tóm tắt |
 |---|---|
 | BR-01 | Lock ghế 5 phút, hết hạn tự nhả về `AVAILABLE` |
 | BR-02 | Tối đa 5 ghế/lần đặt |
-| BR-03 | Chống double booking bằng transaction + `trip_seat_status` |
+| BR-03 | Chống double booking (upsert có điều kiện `TripSeatStatusRepo.tryLockSeat` + unique `(trip_id, seat_id)` → 409) |
 | BR-04 | Hủy vé: phí 10%, hoàn 90% vào ví |
 | BR-05 | Cảnh báo mất 10% trước khi confirm thanh toán |
 | BR-06 | Đóng bán vé trước giờ khởi hành 60 phút |
@@ -75,38 +90,43 @@ Code đang tham chiếu BR bằng comment (`// BR-04 ...`). Khi sửa logic nghi
 | BR-17 | Driver không cài PIN thanh toán |
 | BR-18 | Avatar hiện ở header cho mọi vai trò |
 
+`CASH_PENDING` không phải giá trị cột: là booking `PENDING` + `payment_method = 'CASH'` (`Booking.isCashPending()`).
+
 ## ⭐ Quy trình chuẩn xử lý task
 
 Áp dụng cho task có nghiệp vụ (thêm/sửa luồng đặt vé, thanh toán, ví, phân quyền...). Task nhỏ (sửa UI, fix lỗi 1 file) làm trực tiếp, không cần pipeline.
 
-1. **BA** (`ba-analyst`): đọc `docs/BRD.md` + `docs/SRS.md` (+ `README.md` nếu là task frontend) → viết System Design vào `docs/tasks/<Task-ID>-<slug>/system-design.md` theo [docs/tasks/_TEMPLATE_system-design.md](../docs/tasks/_TEMPLATE_system-design.md).
+1. **BA** (`ba-analyst`): đọc `tai_lieu/00_dau_vao/BRD.md` + `SRS.md` (+ `TKCT.md`, `TKCSDL.md`) → viết System Design vào `tai_lieu/04_thiet_ke/tasks/<Task-ID>-<slug>/system-design.md` theo [tai_lieu/04_thiet_ke/tasks/_TEMPLATE_system-design.md](../tai_lieu/04_thiet_ke/tasks/_TEMPLATE_system-design.md).
 2. **Leader chốt** (`team-lead-reviewer`): soát System Design, giải quyết BLOCKER với user. Còn BLOCKER → chưa cho Dev code.
-3. **Dev** (`node-senior-dev`): đọc rules + skills trước, implement theo System Design. Đổi schema → sinh file SQL idempotent `sql/YYYY-MM-DD_<slug>.sql` cho user tự chạy.
+3. **Dev** (`java-senior-dev`): đọc rules + skills trước, implement theo System Design. Đổi schema → sinh file SQL idempotent `source_code/sql/DDL/NN_YYYY-MM-DD_<slug>.sql` + sửa entity JPA, user tự chạy SQL.
 4. **Leader review** (`team-lead-reviewer`): review tổng thể task + đối sánh BR/SRS → báo Dev sửa ngay → review lại tới khi APPROVE.
 
-Đụng Vue SFC → thêm `vue-reviewer`. Đụng danh sách endpoint → thêm `api-route-keeper`.
+Đụng Vue SFC → thêm `vue-reviewer`. Đụng danh sách endpoint / `SecurityConfig` → thêm `api-route-keeper`. Thêm/đổi endpoint → cập nhật `tai_lieu/04_thiet_ke/TKCT.md`.
 
 ## Ngôn ngữ
 
-UI, thông báo lỗi trả về client, comment trong code và tài liệu: **tiếng Việt**. Giữ tone nhất quán với code hiện có.
+UI, thông báo lỗi trả về client, comment/Javadoc trong code và tài liệu: **tiếng Việt**. Giữ tone nhất quán với code hiện có.
 
-Message lỗi API theo đúng format đang dùng: `res.status(4xx).json({ error: 'Thông báo tiếng Việt' })`. Thành công: `{ success: true, ... }`.
+Lỗi API: `throw BusinessException.badRequest("Thông báo tiếng Việt")` (hoặc `forbidden/notFound/conflict/unauthorized`) → client nhận `{ "error": "..." }`. Thành công: `SuccessSdo.ok(...)` (`{ success: true, message? }`) hoặc record `XxxSdo` mang `success` + dữ liệu.
+
+Sai PIN / OTP / mật khẩu hiện tại → **400**, không phải 401 (frontend coi 401 là hết phiên và đăng xuất).
 
 ## Comment code
 
-Codebase này **có comment tiếng Việt** và đó là style của dự án — giữ nguyên. Quy tắc:
+Codebase **có comment tiếng Việt** và đó là style của dự án — giữ nguyên. Quy tắc:
 
-- Comment nêu **tại sao** / tham chiếu BR (`// BR-06: không hiển thị chuyến khởi hành trong vòng 60 phút tới`), không diễn giải lại điều code đã nói rõ.
-- Mỗi handler route mới: 1 dòng comment header kiểu `// GET /api/trips/search?originId=&destinationId=&departureDate=` (đúng convention hiện có).
+- Comment nêu **tại sao** / tham chiếu BR (`// BR-06: không cho đặt chuyến khởi hành trong vòng 60 phút`), không diễn giải lại điều code đã nói rõ.
+- Mỗi handler controller mới: 1 dòng comment `// GET /api/trips/search?originId=&destinationId=&departureDate=` ngay trên annotation + `@Operation(summary = "...")` tiếng Việt (đúng convention hiện có).
+- Javadoc ngắn `/** ... */` cho method interface service / repo có ý nghĩa nghiệp vụ.
 - Không để lại comment chết (code đã comment-out), `TODO` không người nhận, hay comment mô tả sai code.
 
 ## Format code
 
 **CHỈ format code mới vừa viết/sửa.** KHÔNG format lại code cũ xung quanh.
 
-- Không auto-format toàn file, không reflow indent của block ngoài phạm vi sửa.
+- Không auto-format toàn file (kể cả IDE "Reformat Code"), không reflow indent của block ngoài phạm vi sửa.
 - Không đổi quote style, không sắp xếp lại import của code cũ, không xoá dòng trắng của code cũ.
-- Codebase hiện dùng **cột căn chỉnh** ở object literal (`id:       Number(user.id),`). Giữ style đó khi sửa trong cùng block.
+- Java: thụt 4 dấu cách; frontend: 2 dấu cách, phần lớn không dấu `;` — theo đúng file đang sửa. Một số chỗ dùng **cột căn chỉnh** (getter trong `store/modules/auth.js`, biến `ref` ở đầu view) — giữ style đó khi sửa trong cùng block.
 - Diff phải tối thiểu — reviewer cần thấy ngay phần mới, không bị nhiễu format noise.
 
 ## Memory
@@ -132,35 +152,35 @@ Codebase này **có comment tiếng Việt** và đó là style của dự án �
 ### Rules ([.claude/rules/](./rules/))
 
 Riêng dự án:
-- [express-prisma-style.md](./rules/express-prisma-style.md) — convention backend `js/`.
-- [vue-style.md](./rules/vue-style.md) — convention frontend `frontend/`.
-- [dependency-hygiene.md](./rules/dependency-hygiene.md) — version đang dùng, cách thêm deps.
+- [java-spring-style.md](./rules/java-spring-style.md) — convention backend `source_code/backend`.
+- [vue-style.md](./rules/vue-style.md) — convention frontend `source_code/frontend`.
+- [dependency-hygiene.md](./rules/dependency-hygiene.md) — version đang dùng (`pom.xml`, `package.json`), cách thêm deps.
 
 Chung mọi ngôn ngữ:
 - [common/coding-style.md](./rules/common/coding-style.md), [common/code-review.md](./rules/common/code-review.md), [common/testing.md](./rules/common/testing.md), [common/security.md](./rules/common/security.md), [common/patterns.md](./rules/common/patterns.md)
 
-JavaScript / Vue (`**/*.js`, `**/*.vue`):
+Frontend JavaScript / Vue (`source_code/frontend/**`):
 - [javascript/coding-style.md](./rules/javascript/coding-style.md), [javascript/security.md](./rules/javascript/security.md), [javascript/testing.md](./rules/javascript/testing.md), [javascript/patterns.md](./rules/javascript/patterns.md)
 
 ### Agents ([.claude/agents/](./agents/))
 
 - [ba-analyst](./agents/ba-analyst.md) — BA: BRD/SRS → System Design.
-- [node-senior-dev](./agents/node-senior-dev.md) — Dev: implement Express + Prisma + Vue.
+- [java-senior-dev](./agents/java-senior-dev.md) — Dev: implement Spring Boot + Vue.
 - [team-lead-reviewer](./agents/team-lead-reviewer.md) — Leader: điều phối + review trước merge.
 - [vue-reviewer](./agents/vue-reviewer.md) — review Vue 3 SFC.
-- [api-route-keeper](./agents/api-route-keeper.md) — soát endpoint backend ↔ lời gọi frontend.
+- [api-route-keeper](./agents/api-route-keeper.md) — soát controller `@*Mapping` + `SecurityConfig` ↔ `services/app/*.js`.
 - [vite-build-doctor](./agents/vite-build-doctor.md) — chẩn đoán lỗi Vite.
 
 ### Skills ([.claude/skills/](./skills/))
 
 Riêng dự án:
-- [run-dev](./skills/run-dev/SKILL.md) — chạy backend + frontend trên Windows.
-- [add-api-route](./skills/add-api-route/SKILL.md) — thêm endpoint đúng convention (backend → store → view).
-- [db-change](./skills/db-change/SKILL.md) — đổi schema an toàn: Prisma + file SQL cho user chạy.
+- [run-dev](./skills/run-dev/SKILL.md) — chạy backend (JDK 21 + Maven) + frontend trên Windows.
+- [add-api-route](./skills/add-api-route/SKILL.md) — thêm endpoint đúng convention (entity/repo → Sdi/Sdo → service → controller → SecurityConfig → service FE → view).
+- [db-change](./skills/db-change/SKILL.md) — đổi schema an toàn: file SQL trong `source_code/sql/DDL` + entity JPA, user tự chạy.
 - [fix-vite-deps](./skills/fix-vite-deps/SKILL.md) — fix lỗi Vite dep-scan.
 
 Workflow chung:
-- [express-prisma-patterns](./skills/express-prisma-patterns/SKILL.md) — pattern backend Express + Prisma.
+- [spring-boot-patterns](./skills/spring-boot-patterns/SKILL.md) — pattern backend Spring Boot + JPA của dự án.
 - [frontend-patterns](./skills/frontend-patterns/SKILL.md) — pattern Vue 3 + Pinia.
 - [api-design](./skills/api-design/SKILL.md) — thiết kế REST API.
 - [security-review](./skills/security-review/SKILL.md) — checklist bảo mật.

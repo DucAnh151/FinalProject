@@ -265,62 +265,58 @@ Retry-After: 60
    - Đổi cách auth
 ```
 
-## Mẫu Express + Prisma (convention của dự án)
+## Mẫu Spring Boot (convention của dự án)
 
-```js
+```java
+// pamApp/.../web/controller/BookingController.java
 // POST /api/bookings
-router.post('/', async (req, res) => {
-  const { userId, tripId, seatIds } = req.body;
+@PostMapping
+@Operation(summary = "Giữ ghế 5 phút và tạo đơn PENDING (BR-01, BR-02, BR-03, BR-13)")
+public ResponseEntity<CreateBookingSdo> create(@RequestBody CreateBookingSdi sdi) {
+    Long userId = currentUser.assertSelf(sdi.userId());
+    return ResponseEntity.status(HttpStatus.CREATED).body(bookingService.create(userId, sdi));
+}
 
-  if (!userId || !tripId || !Array.isArray(seatIds) || !seatIds.length)
-    return res.status(400).json({ error: 'Thiếu thông tin đặt vé' });
-  if (seatIds.length > 5)
-    return res.status(400).json({ error: 'Chỉ được chọn tối đa 5 ghế' });   // BR-02
-
-  try {
-    const booking = await createBooking({ userId, tripId, seatIds });
-    res.status(201).json({
-      success:   true,
-      bookingId: Number(booking.id),
-      total:     Number(booking.total_amount),
-    });
-  } catch (e) {
-    console.error('[Bookings] create error:', e.message);
-    res.status(500).json({ error: 'Lỗi server' });
-  }
-});
+// pamGeneral/.../booking/service/BookingServiceImpl.validateCreate — validate trong service
+// BR-02: tối đa 5 ghế mỗi lần đặt
+if (sdi.selectedSeatIds().size() > BusinessRule.MAX_SEATS_PER_BOOKING) {
+    throw BusinessException.badRequest("Tối đa 5 ghế mỗi lần đặt");
+}
 ```
+
+Lỗi được `GlobalExceptionHandler` chuyển thành `{ "error": "..." }`; 500 luôn là `"Lỗi server"`.
 
 ## ⚠️ Convention thực tế của Pam Travel
 
-Ưu tiên mục này hơn phần "Định dạng response" và "Versioning" ở trên. Dự án **không** dùng envelope `{ success, data, error, meta }` thống nhất và **không** có versioning `/v1`. Endpoint mới phải khớp cái đang có, đừng áp khuôn generic:
+Ưu tiên mục này hơn phần "Định dạng response" và "Versioning" ở trên. Hợp đồng API được **giữ nguyên từ bản Express cũ** để frontend không đổi logic — **không** dùng envelope `{ success, data, error, meta }` thống nhất và **không** có versioning `/v1`. Endpoint mới phải khớp cái đang có (danh sách: `tai_lieu/04_thiet_ke/TKCT.md`):
 
 | Việc | Convention dự án |
 |---|---|
-| Prefix | `/api/<domain>` — **không** có `/v1` |
-| Lỗi | `{ error: "<thông báo tiếng Việt>" }` — key là `error`, không phải `message`/`errors` |
-| Thành công (ghi) | `{ success: true, ... }` |
-| Thành công (đọc) | payload đặt tên theo domain: `{ trips: [...] }`, `{ user: {...} }` |
+| Prefix | `/api/<domain>` (admin: `/api/admin/...`) — **không** có `/v1` |
+| Lỗi | `{ "error": "<thông báo tiếng Việt>" }` qua `BusinessException` — key là `error`, không phải `message`/`errors` |
+| Thành công (ghi) | record `XxxSdo` có `success: true` + dữ liệu, hoặc `SuccessSdo.ok("...")` |
+| Thành công (đọc) | record/list domain: `{ total, trips: [...] }`, `{ user: {...} }`, `[...]` |
+| Tạo mới | `201` qua `ResponseEntity.status(HttpStatus.CREATED)` |
 | Danh sách | thêm `total` khi có phân trang |
-| Id / tiền | `Number(...)` — BigInt/Decimal của Prisma không serialize được |
-| Auth | **chưa có** middleware verify token; `userId` do client gửi (xem `.claude/CLAUDE.md`) |
-| Rate limit | **chưa có** |
-| OpenAPI/Swagger | **không có** — bỏ qua mục này trong checklist |
+| Id / tiền | `Long`/`Integer`/`long` trong record — số nguyên VNĐ, không `double` cho tiền |
+| Ngày giờ | `Instant` → chuỗi ISO UTC; input ngày `YYYY-MM-DD` theo giờ VN (`DateUtil`) |
+| Auth | JWT Bearer; quyền theo path ở `SecurityConfig`; API nhận `userId` → `CurrentUser.assertSelf` (khác token → 403) |
+| Mã lỗi đặc thù | Sai PIN/OTP/mật khẩu hiện tại → **400** (không 401); ghế bị giữ / trùng SĐT-email → **409** |
+| Rate limit | **chưa có** (nợ L-08) |
+| OpenAPI/Swagger | springdoc tự sinh: `/swagger-ui.html`, `/v3/api-docs` — mỗi handler có `@Operation(summary)` tiếng Việt, mỗi controller có `@Tag` |
 
-Đổi key response của endpoint đã có là **breaking change** cho frontend — phải sửa đồng thời `frontend/src` và nêu rõ cho Leader.
+Đổi tên field response của endpoint đã có là **breaking change** cho frontend — phải sửa đồng thời `source_code/frontend/src` và nêu rõ cho Leader.
 
 ## Checklist trước khi ship endpoint
 
-- [ ] URL theo convention (số nhiều, kebab-case, không động từ).
+- [ ] URL theo convention (số nhiều, kebab-case, không động từ — ngoại lệ hành động như `/cancel`, `/complete` đã có sẵn kiểu này).
 - [ ] Đúng method HTTP.
 - [ ] Đúng status code (không phải 200 cho mọi case).
-- [ ] Validate input ở backend trước khi xử lý (không chỉ ở UI).
-- [ ] Error response đúng key `error` với message tiếng Việt.
-- [ ] Có pagination cho endpoint list.
-- [ ] Đã ràng buộc quyền sở hữu (`user_id` trong `where`) và `role` đọc từ DB.
-- [ ] Đã nêu giới hạn "backend chưa verify token" nếu endpoint đụng dữ liệu người dùng hoặc tiền.
-- [ ] Response không lộ stack trace, lỗi SQL.
-- [ ] Đặt tên nhất quán với endpoint cũ.
-- [ ] `BigInt`/`Decimal` đã convert `Number(...)` trong response.
-- [ ] File route mới đã được mount trong `js/server.js`.
-- [ ] Route tĩnh khai báo trước route có param trong cùng method.
+- [ ] Validate input trong service trước khi xử lý (không chỉ ở UI).
+- [ ] Lỗi qua `BusinessException` → key `error` với message tiếng Việt.
+- [ ] Có giới hạn/pagination cho endpoint list.
+- [ ] `userId` client gửi đã qua `CurrentUser.assertSelf/assertSelfOrAdmin`; bản ghi kiểm thuộc người gọi; role đọc từ DB.
+- [ ] Path đã nằm đúng nhóm quyền trong `SecurityConfig` (hoặc đã thêm `requestMatchers`).
+- [ ] Response là record `XxxSdo`, không lộ entity / stack trace / lỗi SQL.
+- [ ] Đặt tên nhất quán với endpoint cũ; có `@Operation(summary)`.
+- [ ] Đã cập nhật `tai_lieu/04_thiet_ke/TKCT.md`.

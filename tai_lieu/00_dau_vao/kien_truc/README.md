@@ -1,0 +1,25 @@
+# Kiến trúc tổng thể — Pam Travel
+
+```mermaid
+flowchart LR
+  U[Trình duyệt] -->|HTTP :5173| FE[source_code/frontend<br/>Vue 3 + Vite]
+  FE -->|REST /api/* + Bearer JWT| BE[source_code/backend<br/>Spring Boot :3001]
+  BE -->|JDBC / JPA| DB[(PostgreSQL<br/>pam_travel.public)]
+  BE -. "@Scheduled 60s / 5 phút" .-> DB
+  FE -. "ảnh QR" .-> QR[api.qrserver.com<br/>dịch vụ ngoài]
+```
+
+| Tài liệu | Nội dung |
+|---|---|
+| [KIEN_TRUC_BACKEND.md](KIEN_TRUC_BACKEND.md) | Module Maven, package, layer, bảo mật JWT, transaction, scheduler |
+| [KIEN_TRUC_FRONTEND.md](KIEN_TRUC_FRONTEND.md) | Thư mục `src/`, luồng view → store → service → http, router guard |
+| [KIEN_TRUC_CSDL.md](KIEN_TRUC_CSDL.md) | 21 bảng theo nhóm, ràng buộc chống double booking, quy ước SQL |
+
+## Nguyên tắc chung
+
+- **Nguồn chuẩn nghiệp vụ:** [../BRD.md](../BRD.md) §5 (BR-01 … BR-18), [../SRS.md](../SRS.md).
+- **Hợp đồng API giữ nguyên bản Express cũ** (đường dẫn, tên field camelCase, `{ error: '...' }` khi lỗi,
+  `{ success: true, ... }` khi thành công) để frontend không phải đổi logic. Danh sách: [../../04_thiet_ke/TKCT.md](../../04_thiet_ke/TKCT.md).
+- **Giờ Việt Nam:** client gửi ngày `YYYY-MM-DD` theo giờ VN; backend lưu `TIMESTAMPTZ` (UTC), tính mốc ngày bằng `Asia/Ho_Chi_Minh`.
+- **DB là dữ liệu thật:** backend `ddl-auto: none`; mọi thay đổi schema là file SQL trong `source_code/sql/DDL` do người dùng tự chạy.
+- **Ngôn ngữ:** UI, thông báo lỗi, comment, tài liệu bằng tiếng Việt.

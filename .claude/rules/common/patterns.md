@@ -17,7 +17,7 @@ Request
   → SecurityConfig                   quy tắc theo role (TKCT §1)
   → pamApp  web/controller/XxxController   nhận tham số, CurrentUser.assertSelf(...), gọi service
   → pamGeneral core/app/<domain>/service/XxxServiceImpl   @Transactional, kiểm BR, ném BusinessException
-  → XxxRepo / XxxMapper              JPA ↔ PostgreSQL, entity → XxxSdo
+  → XxxRepo / XxxMapper              JPA ↔ MariaDB, entity → XxxSdo
 Lỗi → GlobalExceptionHandler → { "error": "..." }
 ```
 
@@ -70,4 +70,4 @@ Mọi con số đến từ BR phải có tên và chú thích mã BR: backend `c
 Scheduler chạy theo chu kỳ (`SeatUnlockerScheduler`, `TripCloserScheduler`) và file SQL migration phải **chạy nhiều lần cho cùng kết quả**:
 
 - Scheduler: điều kiện trạng thái nằm trong `WHERE` (`status = 'PENDING' AND expires_at < now`), kiểm lại trạng thái sau khi khoá bản ghi → chạy lại không làm sai dữ liệu.
-- SQL: `IF NOT EXISTS` / `WHERE NOT EXISTS` / kiểm `pg_constraint` trước khi `ADD CONSTRAINT` (xem skill `db-change`).
+- SQL: `IF NOT EXISTS` / `WHERE NOT EXISTS` / `ADD CONSTRAINT c FOREIGN KEY IF NOT EXISTS (...)` (xem skill `db-change`).

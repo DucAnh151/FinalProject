@@ -14,3 +14,4 @@ Thêm quyết định mới ở **cuối bảng**, không sửa dòng cũ (nếu
 | QĐ-08 | 2026-12-09 | Mapper viết tay (`@Component`), không dùng MapStruct | Cần kiểm soát ép kiểu tiền/BigInt và các field tính toán; số lượng DTO nhỏ | Dev |
 | QĐ-09 | 2026-12-09 | Backend `ddl-auto: none`; schema là các file SQL trong `source_code/sql/DDL` do người dùng tự chạy | DB chứa dữ liệu thật, không để ORM tự sửa | Dev |
 | QĐ-10 | 2026-12-09 | Thư mục `PBH/` (bản sao dự án khác) giữ nguyên, thêm vào `.gitignore` | Không thuộc dự án này; chờ chủ dự án quyết định xoá hay chuyển đi | Dev (tạm) |
+| QĐ-11 | 2026-12-09 | **Chuyển CSDL từ PostgreSQL sang MariaDB** (≥ 10.6, InnoDB, utf8mb4); `DATETIME(6)` lưu UTC ↔ `Instant`; dữ liệu cũ chuyển bằng `sql/DML/02_chuyen_du_lieu_tu_postgres.ps1` | Theo yêu cầu của chủ dự án. Chi tiết ánh xạ kiểu / cú pháp: `02_giai_phap/GIAI_PHAP_THIET_KE.md` §7 | Chủ dự án |

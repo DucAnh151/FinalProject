@@ -27,3 +27,6 @@ Thumbs.db
 
 # ===== Bản sao dự án khác để tham khảo — không commit =====
 PBH/
+
+# Dữ liệu thật xuất từ PostgreSQL (DML/02_chuyen_du_lieu_tu_postgres.ps1)
+*.mariadb.sql

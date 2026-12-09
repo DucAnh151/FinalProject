@@ -92,7 +92,7 @@ public User debit(Long userId, long amount, String type, String description, Lon
 
 | Tình huống | Cách làm đang dùng |
 |---|---|
-| Giữ ghế | `TripSeatStatusRepo.tryLockSeat(...)` — native `INSERT … ON CONFLICT … DO UPDATE … WHERE status='AVAILABLE' OR hết hạn`; trả `0` → `BusinessException.conflict(...)` (409). **Không** check-trước-ghi-sau. |
+| Giữ ghế | `TripSeatStatusRepo.tryLockSeat(...)` — `default` method 2 bước native: `INSERT IGNORE` (trả 0 nếu dòng `(trip_id, seat_id)` đã có) rồi `UPDATE … WHERE status='AVAILABLE' OR (status='LOCKED' AND locked_until <= UTC_TIMESTAMP(6))`; trả `0` → `BusinessException.conflict(...)` (409). **Không** check-trước-ghi-sau. |
 | Đổi số dư ví | `UserRepo.findByIdForUpdate` (`@Lock(PESSIMISTIC_WRITE)`) qua `UserLookup.requireForUpdate`, rồi `WalletService.credit/debit` (ghi kèm `wallet_transactions`) |
 | Xác nhận thanh toán / hủy / hết hạn booking | `BookingRepo.findByIdForUpdate`, `PaymentRepo.findByIdForUpdate`, rồi **kiểm lại trạng thái sau khi khoá** |
 | Job xử lý nhiều bản ghi | Mỗi bản ghi 1 transaction riêng qua service (`BookingExpiryService.expireBooking`), lỗi 1 bản ghi không chặn bản khác |
@@ -104,7 +104,8 @@ Tiền là số nguyên VNĐ (`Integer`/`Long`). Nhân hệ số BR bằng `BigD
 - `@Entity @Table(name = "<bảng snake_case>") @Getter @Setter`. Field `camelCase` → cột `snake_case` theo naming strategy mặc định; khoá ngoại khai báo `@Column(name = "x_id") private Long xId;` tường minh.
 - Quan hệ chỉ đọc: `@ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "x_id", insertable = false, updatable = false)`. Ghi bằng field id, không bằng object.
 - `@Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;`.
-- `TIMESTAMPTZ` ↔ `Instant`; JSONB ↔ `@JdbcTypeCode(SqlTypes.JSON)`.
+- `DATETIME(6)` (luôn lưu UTC) ↔ `Instant`; `JSON` ↔ `@JdbcTypeCode(SqlTypes.JSON)`.
+- Cột trùng từ khoá MariaDB (`seats.row_number`) → bọc backtick trong SQL, entity `` @Column(name = "`row_number`") ``.
 - Giá trị mặc định của DB phải khai báo lại bằng field initializer (`private String status = AppStatus.Booking.PENDING;`) hoặc `@PrePersist` — Hibernate insert cả cột null.
 - Tránh N+1: `@EntityGraph(attributePaths = {...})` trên method repo cho đường ToOne; `default_batch_fetch_size: 50` lo phần còn lại. `open-in-view: false` → mọi truy cập LAZY phải nằm trong service `@Transactional`, mapper gọi trong service.
 - Danh sách lớn phải giới hạn (`findTop50By...`, `Pageable`).
@@ -115,7 +116,7 @@ Tiền là số nguyên VNĐ (`Integer`/`Long`). Nhân hệ số BR bằng `BigD
 - Ưu tiên derived query (`findByTripIdAndSeatIdIn`) → JPQL `@Query` → native `@Query(nativeQuery = true)` / `RepoCustomImpl`.
 - **Luôn** tham số hoá (`:param` + `@Param` hoặc `setParameter`). Không nối chuỗi vào SQL/JPQL.
 - Câu ghi: `@Modifying` + `@Query`, gọi trong service `@Transactional`.
-- Tính "ngày" theo giờ VN trong SQL: `AT TIME ZONE 'Asia/Ho_Chi_Minh'` (xem `PaymentRepoCustomImpl`).
+- Tính "ngày" theo giờ VN trong SQL: `CONVERT_TZ(col, '+00:00', '+07:00')` (offset cố định, không cần bảng time zone — xem `PaymentRepoCustomImpl`); so với thời điểm hiện tại dùng `UTC_TIMESTAMP(6)`, không `now()`.
 
 ## Ngày giờ — luôn giờ VN
 

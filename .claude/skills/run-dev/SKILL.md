@@ -16,7 +16,7 @@ Hướng dẫn đầy đủ cho người dùng cuối: [tai_lieu/06_ban_giao/HUO
 | JDK | **21** (`C:\Program Files\Java\jdk-21.0.11`) | `& "C:\Program Files\Java\jdk-21.0.11\bin\java" -version` |
 | Maven | 3.9+ | `mvn -v` — dòng "Java version" phải là 21 |
 | Node.js | ≥ 18 LTS | `node -v` |
-| PostgreSQL | DB `pam_travel` đã có bảng | user tự tạo theo `source_code/sql/README.md` |
+| MariaDB | ≥ 10.6, DB `pam_travel` (utf8mb4) đã có bảng, cổng 3306 | user tự tạo theo `source_code/sql/README.md` |
 
 Máy mặc định `JAVA_HOME` là **JDK 17** → mỗi phiên PowerShell mới phải đặt lại:
 
@@ -78,7 +78,7 @@ Vite in URL local (mặc định `http://localhost:5173`).
 
 - `mvn -B -q compile` / `mvn -B -DskipTests package` trong `source_code/backend` (kiểm compile).
 - `npm run build` / `npm run dev` trong `source_code/frontend`.
-- Không tự khởi động backend nối DB thật nếu user không yêu cầu; **không** chạy `psql`/file SQL.
+- Không tự khởi động backend nối DB thật nếu user không yêu cầu; **không** chạy `mariadb`/`mysql`/`psql`/file SQL.
 
 ## Sau khi pull / đổi nhánh
 
@@ -87,7 +87,7 @@ cd source_code\frontend; npm ci                    # nếu package.json / packag
 cd ..\backend; mvn -B -DskipTests package          # luôn build lại backend
 ```
 
-Có file mới trong `source_code/sql/DDL/` (dạng `NN_YYYY-MM-DD_*.sql`) mà DB local chưa chạy → **nhắc user tự chạy** trước khi start backend; nếu không query sẽ lỗi `column ... does not exist` (`ddl-auto: none`, Hibernate không tự sửa bảng).
+Có file mới trong `source_code/sql/DDL/` (dạng `NN_YYYY-MM-DD_*.sql`) mà DB local chưa chạy → **nhắc user tự chạy** trước khi start backend; nếu không query sẽ lỗi `Unknown column ...` (`ddl-auto: none`, Hibernate không tự sửa bảng).
 
 ## Khi nghi cache Vite hỏng
 
@@ -103,9 +103,11 @@ cd source_code\frontend; npx vite --force
 | `release version 21 not supported` / `invalid target release: 21` | Maven chạy bằng JDK 17 | Đặt `JAVA_HOME` JDK 21 như trên |
 | Maven tải từ repo nội bộ công ty, lỗi 401/timeout | `~/.m2/settings.xml` có mirror | Chạy lệnh **trong** `source_code\backend` để `.mvn/maven.config` có hiệu lực |
 | `JWT_SECRET chưa cấu hình hoặc ngắn hơn 32 ký tự` | `.env` thiếu / sai chỗ / secret ngắn | User kiểm `source_code\backend\.env`; chạy `java -jar` từ đúng thư mục đó |
-| `Connection refused` / `password authentication failed` | PostgreSQL chưa chạy hoặc `DB_*` sai | Khởi động dịch vụ `postgresql-x64-*`; user kiểm `.env` |
+| `Communications link failure` / `Connection refused` | MariaDB chưa chạy hoặc `DB_HOST`/`DB_PORT` sai | Khởi động dịch vụ `MariaDB` (services.msc); user kiểm `.env` (cổng mặc định 3306) |
+| `Access denied for user` | `DB_USER`/`DB_PASSWORD` sai | User kiểm `.env` (mặc định `root`) |
+| `Unknown database 'pam_travel'` | Chưa tạo DB | User tạo DB `pam_travel` (utf8mb4) rồi chạy `source_code/sql` |
 | `Port 3001 was already in use` | Backend đã chạy ở terminal khác | Tắt process cũ, hoặc đổi `PORT` **và** `VITE_API_BASE_URL` |
-| `column ... does not exist` khi gọi API | DB chưa chạy file DDL mới | User chạy file SQL tương ứng trong `source_code/sql/DDL` |
+| `Unknown column ...` khi gọi API | DB chưa chạy file DDL mới | User chạy file SQL tương ứng trong `source_code/sql/DDL` |
 | UI load được nhưng mọi API lỗi | Backend chưa chạy, hoặc `VITE_API_BASE_URL` sai | Chạy backend; kiểm `source_code\frontend\.env`; đổi `.env` của Vite **phải restart** dev server |
 | Lỗi CORS trên trình duyệt | Origin frontend khác `CORS_ALLOWED_ORIGINS` (hoặc backend chưa chạy) | Thêm origin vào biến, restart backend |
 | Network tab thấy `/api/api/...` | Path trong `services/app/*.js` có thêm `/api` | Bỏ `/api` — baseURL đã chứa sẵn |
@@ -121,4 +123,4 @@ cd source_code\frontend; npx vite --force
 
 ## KHÔNG tự chạy
 
-`psql`, file `.sql` trong `source_code/sql/` (đặc biệt `DML/01_seed_data.sql` — TRUNCATE toàn bộ), đổi `ddl-auto`. DB là dữ liệu thật của user → sinh SQL và nhắc user tự chạy (skill `db-change`).
+`mariadb`/`mysql`, `psql`, file `.sql` trong `source_code/sql/` (đặc biệt `DML/01_seed_data.sql` — TRUNCATE toàn bộ), đổi `ddl-auto`. DB là dữ liệu thật của user → sinh SQL và nhắc user tự chạy (skill `db-change`).

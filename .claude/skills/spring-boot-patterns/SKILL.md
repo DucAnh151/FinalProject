@@ -100,19 +100,28 @@ Mã lỗi: `badRequest` 400 (dữ liệu sai, **sai PIN/OTP/mật khẩu hiện 
 ## Giữ ghế chống double booking (BR-01, BR-03)
 
 ```java
-// TripSeatStatusRepo
+// TripSeatStatusRepo — MariaDB không có ON CONFLICT ... WHERE → 2 bước native
+default int tryLockSeat(Long tripId, Long seatId, Instant lockedUntil, Long userId) {
+    int inserted = insertLockIfAbsent(tripId, seatId, lockedUntil, userId);
+    return inserted > 0 ? inserted : lockIfFree(tripId, seatId, lockedUntil, userId);
+}
+
 @Modifying
 @Query(nativeQuery = true, value = """
-        INSERT INTO trip_seat_status (trip_id, seat_id, status, locked_until, locked_by_user_id)
+        INSERT IGNORE INTO trip_seat_status (trip_id, seat_id, status, locked_until, locked_by_user_id)
         VALUES (:tripId, :seatId, 'LOCKED', :lockedUntil, :userId)
-        ON CONFLICT (trip_id, seat_id) DO UPDATE
-           SET status = 'LOCKED', locked_until = EXCLUDED.locked_until,
-               locked_by_user_id = EXCLUDED.locked_by_user_id
-         WHERE trip_seat_status.status = 'AVAILABLE'
-            OR (trip_seat_status.status = 'LOCKED' AND trip_seat_status.locked_until <= now())
         """)
-int tryLockSeat(@Param("tripId") Long tripId, @Param("seatId") Long seatId,
-                @Param("lockedUntil") Instant lockedUntil, @Param("userId") Long userId);
+int insertLockIfAbsent(...);   // 0 nếu dòng (trip_id, seat_id) đã tồn tại (unique)
+
+@Modifying
+@Query(nativeQuery = true, value = """
+        UPDATE trip_seat_status
+           SET status = 'LOCKED', locked_until = :lockedUntil, locked_by_user_id = :userId
+         WHERE trip_id = :tripId AND seat_id = :seatId
+           AND (status = 'AVAILABLE'
+                OR (status = 'LOCKED' AND locked_until <= UTC_TIMESTAMP(6)))
+        """)
+int lockIfFree(...);           // locked_until lưu UTC → so với UTC_TIMESTAMP(6)
 
 // BookingServiceImpl
 for (Long seatId : seatIds) {
@@ -169,7 +178,7 @@ Instant to   = from.plus(1, ChronoUnit.DAYS);             // [đầu ngày, +1 n
 Instant at   = DateUtil.parseDateTime(value);             // không offset → hiểu là giờ VN
 ```
 
-SQL native nhóm theo ngày: `DATE(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')`. Hibernate `jdbc.time_zone: UTC`, Jackson `time-zone: Asia/Ho_Chi_Minh`.
+SQL native nhóm theo ngày: `DATE(CONVERT_TZ(paid_at, '+00:00', '+07:00'))` (cột `DATETIME(6)` luôn lưu UTC; so với hiện tại dùng `UTC_TIMESTAMP(6)`). Hibernate `jdbc.time_zone: UTC`, Jackson `time-zone: Asia/Ho_Chi_Minh`.
 
 ## Entity & tránh N+1
 

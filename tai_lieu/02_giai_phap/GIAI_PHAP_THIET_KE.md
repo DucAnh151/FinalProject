@@ -3,6 +3,7 @@
 | Phiên bản | Ngày | Nội dung |
 |---|---|---|
 | v1.0 | 2026-12-09 | Theo MO_TA_YEU_CAU_THAY_DOI v1.0 |
+| v1.1 | 2026-12-09 | Chuyển CSDL từ PostgreSQL sang MariaDB (QĐ-11) — xem §7 |
 
 ## 1. Tổng quan
 
@@ -18,7 +19,7 @@ flowchart LR
     A4[index.html, pages/ HTML tĩnh] --> A2
   end
   subgraph Sau
-    B1[source_code/frontend Vue] -->|JWT| B2[source_code/backend Spring Boot] --> B3[(PostgreSQL)]
+    B1[source_code/frontend Vue] -->|JWT| B2[source_code/backend Spring Boot] --> B3[(MariaDB)]
     B4[source_code/sql DDL/DML/views/công thức] -.user tự chạy.-> B3
   end
 ```
@@ -103,3 +104,24 @@ Các điểm dưới đây **cố ý** khác bản cũ. Kiểm thử phải theo
 | Hành vi mới (§5) làm vỡ luồng UI chưa xử lý mã lỗi mới | Trung bình | Kịch bản kiểm thử có mục riêng cho từng thay đổi |
 | `JAVA_HOME` máy dev là JDK 17 | Thấp | Hướng dẫn đặt `JAVA_HOME` JDK 21 trong `06_ban_giao` |
 | Không có test tự động | Trung bình | Đề xuất thêm JUnit cho công thức BR (giá VIP, hoàn tiền, VIP) — xem `03_ke_hoach` |
+
+## 7. Chuyển CSDL PostgreSQL → MariaDB (v1.1, QĐ-11)
+
+Sau khi port sang Spring Boot, CSDL được chuyển từ PostgreSQL sang **MariaDB ≥ 10.6** (InnoDB, `utf8mb4_unicode_ci`, cổng 3306)
+theo yêu cầu của chủ dự án. Hợp đồng API và nghiệp vụ không đổi.
+
+| Hạng mục | PostgreSQL (cũ) | MariaDB (mới) |
+|---|---|---|
+| Driver / JDBC | `postgresql`, `jdbc:postgresql://` | `org.mariadb.jdbc:mariadb-java-client`, `jdbc:mariadb://` |
+| Khoá chính | `SERIAL` / `BIGSERIAL` | `INT` / `BIGINT AUTO_INCREMENT` |
+| Thời gian | `TIMESTAMPTZ` | `DATETIME(6)` luôn lưu UTC (`hibernate.jdbc.time_zone: UTC`, entity `Instant`) |
+| JSON | `JSONB` | `JSON` |
+| Ngày theo giờ VN trong SQL | `AT TIME ZONE 'Asia/Ho_Chi_Minh'` | `CONVERT_TZ(col, '+00:00', '+07:00')`; so với hiện tại dùng `UTC_TIMESTAMP(6)` |
+| Giữ ghế (BR-03) | `INSERT … ON CONFLICT … DO UPDATE … WHERE` | `tryLockSeat` 2 bước: `INSERT IGNORE` rồi `UPDATE … WHERE status='AVAILABLE' OR hết hạn`; 0 dòng → 409 |
+| Từ khoá | — | Cột `seats.row_number` bọc backtick (`` @Column(name = "`row_number`") ``) |
+| DDL idempotent | `DO $$ … pg_constraint $$` | `CREATE [UNIQUE] INDEX IF NOT EXISTS`, `ADD CONSTRAINT … FOREIGN KEY IF NOT EXISTS` |
+| Seed | `TRUNCATE … RESTART IDENTITY CASCADE` | `SET FOREIGN_KEY_CHECKS=0; TRUNCATE …` |
+
+Dữ liệu cũ: script `source_code/sql/DML/02_chuyen_du_lieu_tu_postgres.ps1` đọc DB PostgreSQL cũ bằng `pg_dump` (chỉ đọc) và sinh
+`DML/pam_travel_du_lieu_cu.mariadb.sql` (giờ UTC, TRUNCATE + INSERT, không commit vào git) để nạp vào MariaDB thay cho seed.
+Rủi ro: chưa chạy đầy đủ trên MariaDB thật → kiểm thử thủ công lại các luồng đặt vé, thanh toán, báo cáo doanh thu theo ngày.

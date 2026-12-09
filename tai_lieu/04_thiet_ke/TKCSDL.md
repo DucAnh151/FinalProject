@@ -1,6 +1,9 @@
-# Thiết kế CSDL — PostgreSQL `pam_travel.public`
+# Thiết kế CSDL — MariaDB `pam_travel`
 
-Sinh từ `source_code/sql/DDL/*.sql` (nguồn chuẩn là script, file này chỉ mô tả). Ý nghĩa nghiệp vụ từng bảng:
+Sinh từ `source_code/sql/DDL/*.sql` (nguồn chuẩn là script, file này chỉ mô tả).
+MariaDB ≥ 10.6, InnoDB, `utf8mb4_unicode_ci` (chuyển từ PostgreSQL ngày 2026-12-09, QĐ-11). Quy ước kiểu:
+`AUTO_INCREMENT` thay `SERIAL`/`BIGSERIAL`; `DATETIME(6)` **luôn lưu giờ UTC** (↔ `Instant`, mặc định `UTC_TIMESTAMP(6)`);
+`JSON` thay `JSONB`. Cột `row_number` của `seats` trùng từ khoá → bọc backtick trong SQL. Ý nghĩa nghiệp vụ từng bảng:
 [../00_dau_vao/kien_truc/KIEN_TRUC_CSDL.md](../00_dau_vao/kien_truc/KIEN_TRUC_CSDL.md), [../00_dau_vao/TONG_QUAN_DU_LIEU.md](../00_dau_vao/TONG_QUAN_DU_LIEU.md).
 
 ## 1. Đối tượng phụ trợ (views / hàm)
@@ -21,7 +24,7 @@ Sinh từ `source_code/sql/DDL/*.sql` (nguồn chuẩn là script, file này ch�
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `name` | VARCHAR(100) |  |  |  |
 | `slug` | VARCHAR(100) |  |  |  |
 
@@ -31,7 +34,7 @@ Index: `UNIQUE (slug)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `name` | VARCHAR(150) |  |  |  |
 | `hotline` | VARCHAR(20) | ✔ |  |  |
 | `logo_url` | TEXT | ✔ |  |  |
@@ -44,9 +47,9 @@ Index: `UNIQUE (slug)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `name` | VARCHAR(100) |  |  |  |
-| `seat_layout_json` | JSONB |  |  |  |
+| `seat_layout_json` | JSON |  |  |  |
 | `total_seats` | INTEGER |  |  |  |
 | `floors` | INTEGER |  | `1` |  |
 
@@ -54,7 +57,7 @@ Index: `UNIQUE (slug)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `phone_number` | VARCHAR(15) | ✔ |  |  |
 | `email` | VARCHAR(255) | ✔ |  |  |
 | `full_name` | VARCHAR(200) | ✔ |  |  |
@@ -62,7 +65,7 @@ Index: `UNIQUE (slug)`
 | `role` | VARCHAR(10) |  | `'CUSTOMER'` |  |
 | `avatar_url` | TEXT | ✔ |  |  |
 | `is_active` | BOOLEAN |  | `true` |  |
-| `created_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 | `payment_pin` | VARCHAR(255) | ✔ |  |  |
 | `loyalty_tier` | VARCHAR(20) | ✔ | `'STANDARD'` |  |
 | `total_tickets` | INTEGER | ✔ | `0` |  |
@@ -75,7 +78,7 @@ Index: `UNIQUE (phone_number)` · `UNIQUE (email)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `operator_id` | INTEGER |  |  | FK → operators.id |
 | `vehicle_type_id` | INTEGER |  |  | FK → vehicle_types.id |
 | `license_plate` | VARCHAR(20) |  |  |  |
@@ -87,7 +90,7 @@ Index: `UNIQUE (license_plate)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `vehicle_id` | INTEGER |  |  | FK → vehicles.id |
 | `seat_name` | VARCHAR(10) |  |  |  |
 | `floor_number` | INTEGER |  | `1` |  |
@@ -100,7 +103,7 @@ Index: `UNIQUE (vehicle_id, seat_name)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `origin_province_id` | INTEGER |  |  | FK → provinces.id |
 | `destination_province_id` | INTEGER |  |  | FK → provinces.id |
 | `base_price` | INTEGER |  |  |  |
@@ -110,7 +113,7 @@ Index: `UNIQUE (vehicle_id, seat_name)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `route_id` | INTEGER |  |  | FK → routes.id |
 | `province_id` | INTEGER |  |  | FK → provinces.id |
 | `stop_order` | INTEGER |  |  |  |
@@ -124,12 +127,12 @@ Index: `UNIQUE (route_id, stop_order)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `route_id` | INTEGER |  |  | FK → routes.id |
 | `vehicle_id` | INTEGER |  |  | FK → vehicles.id |
 | `operator_id` | INTEGER |  |  | FK → operators.id |
-| `departure_time` | TIMESTAMPTZ(6) |  |  |  |
-| `arrival_time` | TIMESTAMPTZ(6) |  |  |  |
+| `departure_time` | DATETIME(6) (UTC) |  |  |  |
+| `arrival_time` | DATETIME(6) (UTC) |  |  |  |
 | `price_override` | INTEGER | ✔ |  |  |
 | `status` | VARCHAR(20) |  | `'OPEN'` |  |
 | `assigned_driver_id` | BIGINT | ✔ |  | FK → users.id |
@@ -140,11 +143,11 @@ Index: `(route_id, departure_time)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `trip_id` | BIGINT |  |  | FK → trips.id |
 | `seat_id` | BIGINT |  |  | FK → seats.id |
 | `status` | VARCHAR(15) |  | `'AVAILABLE'` |  |
-| `locked_until` | TIMESTAMPTZ(6) | ✔ |  |  |
+| `locked_until` | DATETIME(6) (UTC) | ✔ |  |  |
 | `locked_by_user_id` | BIGINT | ✔ |  | FK → users.id |
 
 Index: `UNIQUE (trip_id, seat_id)`
@@ -153,15 +156,15 @@ Index: `UNIQUE (trip_id, seat_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `user_id` | BIGINT |  |  | FK → users.id |
 | `trip_id` | BIGINT |  |  | FK → trips.id |
 | `pickup_stop_id` | INTEGER |  |  | FK → route_stops.id |
 | `dropoff_stop_id` | INTEGER |  |  | FK → route_stops.id |
 | `total_amount` | INTEGER |  |  |  |
 | `status` | VARCHAR(15) |  | `'PENDING'` |  |
-| `expires_at` | TIMESTAMPTZ(6) | ✔ |  |  |
-| `created_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
+| `expires_at` | DATETIME(6) (UTC) | ✔ |  |  |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 | `payment_method` | VARCHAR(20) | ✔ | `'ONLINE'` |  |
 
 Index: `(trip_id)` · `(user_id)`
@@ -170,7 +173,7 @@ Index: `(trip_id)` · `(user_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `seat_id` | BIGINT |  |  | FK → seats.id |
 | `passenger_name` | VARCHAR(200) |  |  |  |
@@ -180,13 +183,13 @@ Index: `(trip_id)` · `(user_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `gateway` | VARCHAR(20) |  |  |  |
 | `gateway_txn_id` | VARCHAR(100) | ✔ |  |  |
 | `amount` | INTEGER |  |  |  |
 | `status` | VARCHAR(15) |  | `'PENDING'` |  |
-| `paid_at` | TIMESTAMPTZ(6) | ✔ |  |  |
+| `paid_at` | DATETIME(6) (UTC) | ✔ |  |  |
 | `gateway_raw_response` | TEXT | ✔ |  |  |
 
 Index: `UNIQUE (gateway_txn_id)`
@@ -195,25 +198,25 @@ Index: `UNIQUE (gateway_txn_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `payment_id` | BIGINT |  |  | FK → payments.id |
 | `amount` | INTEGER |  |  |  |
 | `refund_rate` | DECIMAL(3,2) |  |  |  |
 | `status` | VARCHAR(15) |  | `'PENDING'` |  |
-| `requested_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
-| `processed_at` | TIMESTAMPTZ(6) | ✔ |  |  |
+| `requested_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
+| `processed_at` | DATETIME(6) (UTC) | ✔ |  |  |
 
 ### `tickets`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `booking_seat_id` | BIGINT |  |  | FK → booking_seats.id |
 | `qr_code` | VARCHAR(255) |  |  |  |
 | `status` | VARCHAR(15) |  | `'ISSUED'` |  |
-| `checked_in_at` | TIMESTAMPTZ(6) | ✔ |  |  |
+| `checked_in_at` | DATETIME(6) (UTC) | ✔ |  |  |
 | `checked_in_by` | BIGINT | ✔ |  | FK → users.id |
 
 Index: `UNIQUE (qr_code)`
@@ -222,13 +225,13 @@ Index: `UNIQUE (qr_code)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `trip_id` | BIGINT |  |  | FK → trips.id |
 | `user_id` | BIGINT |  |  | FK → users.id |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `rating` | INTEGER |  |  |  |
 | `comment` | TEXT | ✔ |  |  |
-| `created_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 
 Index: `UNIQUE (booking_id, user_id)`
 
@@ -236,31 +239,31 @@ Index: `UNIQUE (booking_id, user_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `user_id` | BIGINT |  |  | FK → users.id |
 | `type` | VARCHAR(30) |  |  |  |
 | `content` | TEXT |  |  |  |
 | `is_read` | BOOLEAN |  | `false` |  |
-| `created_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 
 ### `wallet_transactions`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | BIGSERIAL |  |  | PK |
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `user_id` | BIGINT |  |  | FK → users.id |
 | `type` | VARCHAR(20) |  |  |  |
 | `amount` | BIGINT |  |  |  |
 | `balance_after` | BIGINT |  |  |  |
 | `description` | TEXT | ✔ |  |  |
 | `booking_id` | BIGINT | ✔ |  | FK → bookings.id |
-| `created_at` | TIMESTAMPTZ(6) |  | `CURRENT_TIMESTAMP` |  |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 
 ### `banners`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `title` | VARCHAR(200) | ✔ |  |  |
 | `image_url` | TEXT | ✔ |  |  |
 | `link_url` | TEXT | ✔ |  |  |
@@ -272,7 +275,7 @@ Index: `UNIQUE (booking_id, user_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `route_id` | INTEGER |  |  | FK → routes.id |
 | `image_url` | TEXT | ✔ |  |  |
 | `description` | VARCHAR(300) | ✔ |  |  |
@@ -283,7 +286,7 @@ Index: `UNIQUE (booking_id, user_id)`
 
 | Cột | Kiểu | Null | Mặc định | Khoá |
 |---|---|:-:|---|---|
-| `id` | SERIAL |  |  | PK |
+| `id` | INT AUTO_INCREMENT |  |  | PK |
 | `keywords` | TEXT |  |  |  |
 | `question` | VARCHAR(500) | ✔ |  |  |
 | `answer` | TEXT |  |  |  |

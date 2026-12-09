@@ -13,7 +13,6 @@
 -- Muốn nâng hạng hàng loạt: tự viết UPDATE sau khi xem kết quả, chạy có kiểm soát.
 -- ============================================================
 
-SET search_path TO public;
 
 CREATE OR REPLACE VIEW v_vip_eligibility AS
 SELECT u.id                                         AS user_id,
@@ -33,4 +32,4 @@ SELECT u.id                                         AS user_id,
  WHERE u.role = 'CUSTOMER';
 
 -- Khách đủ điều kiện nhưng chưa VIP:
--- SELECT * FROM v_vip_eligibility WHERE is_eligible AND loyalty_tier IS DISTINCT FROM 'VIP_CUSTOMER';
+-- SELECT * FROM v_vip_eligibility WHERE is_eligible AND NOT (loyalty_tier <=> 'VIP_CUSTOMER');

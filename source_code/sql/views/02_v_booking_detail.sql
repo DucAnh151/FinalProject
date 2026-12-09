@@ -1,11 +1,10 @@
 -- ============================================================
--- Pam Travel — VIEW v_booking_detail
+-- Pam Travel — VIEW v_booking_detail (MariaDB)
 -- Một dòng / booking: khách, chuyến, tuyến, số ghế, tiền, trạng thái thanh toán.
 -- Dùng cho tra cứu hỗ trợ khách hàng và đối soát; backend không phụ thuộc view này.
 -- Idempotent: CREATE OR REPLACE.
 -- ============================================================
 
-SET search_path TO public;
 
 CREATE OR REPLACE VIEW v_booking_detail AS
 SELECT b.id                    AS booking_id,

@@ -21,7 +21,7 @@ Website đặt vé xe khách trực tuyến: tìm chuyến → chọn ghế (sơ
   - Store: `store/modules/{auth,booking,ui}.js`. Router: `router/index.js` + `router/routerGuards.js`.
   - `constants/businessRules.js` (khớp `BusinessRule.java`), `locales/{vi,en}.js`, `style/global.css`. Alias `@` → `src/` **đã cấu hình**.
   - `.env`: `source_code/frontend/.env` (`VITE_API_BASE_URL=http://localhost:3001/api`).
-- **Database:** PostgreSQL `pam_travel`, schema `public`, 21 bảng. Script: [source_code/sql](../source_code/sql/README.md) — `DDL/`, `DML/`, `views/`, `congthuctinhtoan/`. Không còn Prisma.
+- **Database:** MariaDB ≥ 10.6 (InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`) `pam_travel`, cổng 3306, 21 bảng. Driver `org.mariadb.jdbc:mariadb-java-client` (JDBC `jdbc:mariadb://...`). Đã chuyển từ PostgreSQL ngày 2026-12-09 (QĐ-11). Script: [source_code/sql](../source_code/sql/README.md) — `DDL/`, `DML/`, `views/`, `congthuctinhtoan/`. Không còn Prisma.
 - **Tài liệu (nguồn chuẩn):** [tai_lieu/](../tai_lieu/README.md)
   - Nghiệp vụ: `tai_lieu/00_dau_vao/{BRD,SRS,TONG_QUAN_DU_LIEU}.md`.
   - Kiến trúc: `tai_lieu/00_dau_vao/kien_truc/{KIEN_TRUC_BACKEND,KIEN_TRUC_FRONTEND,KIEN_TRUC_CSDL}.md`.
@@ -49,7 +49,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.11"
 
 **Được phép tự chạy:** `mvn -B -q compile`, `mvn -B -DskipTests package`, `npm run build` / `npm run dev` trong `source_code/frontend`, `git` read-only.
 
-**KHÔNG tự chạy:** `psql`, chạy file `.sql`, hay bất cứ lệnh nào ghi vào DB. DB là dữ liệu thật của user → **sinh file SQL để user tự chạy** (skill `db-change`). Không đọc nội dung file `.env`.
+**KHÔNG tự chạy:** `mariadb`/`mysql`, `psql`, chạy file `.sql`, hay bất cứ lệnh nào ghi vào DB. DB là dữ liệu thật của user → **sinh file SQL để user tự chạy** (skill `db-change`). Không đọc nội dung file `.env`.
 
 ## ⚠️ Nợ kỹ thuật phải biết trước khi code
 
@@ -62,7 +62,7 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.11"
 5. **Chưa có test tự động, chưa có lint** (Java: chưa có `src/test`). Build/compile sạch **không phải** "đã test" — nói rõ là review tĩnh + compile.
 6. **BR-07 lệch BRD:** `LoyaltyServiceImpl.evaluateByTrips` còn xét `total_trips ≥ 10` (L-06, câu hỏi mở CH-05). Đừng tự "sửa" khi chưa có quyết định.
 7. **SeatMapView** gửi `pickupStopId`/`dropoffStopId` mặc định `1`/`2` khi tuyến không có điểm dừng → backend trả 400 (L-07).
-8. **Múi giờ:** client gửi ngày `YYYY-MM-DD` theo giờ VN. Backend parse bằng `DateUtil.startOfVnDay(...)` / `DateUtil.parseDateTime(...)` (`Asia/Ho_Chi_Minh`); DB lưu `TIMESTAMPTZ` ↔ `Instant`. Đừng dùng `LocalDate.atStartOfDay()` không zone hay `ZoneId.systemDefault()`.
+8. **Múi giờ:** client gửi ngày `YYYY-MM-DD` theo giờ VN. Backend parse bằng `DateUtil.startOfVnDay(...)` / `DateUtil.parseDateTime(...)` (`Asia/Ho_Chi_Minh`); DB lưu `DATETIME(6)` **luôn là UTC** (`hibernate.jdbc.time_zone: UTC`) ↔ `Instant`; SQL tính ngày VN bằng `CONVERT_TZ(col, '+00:00', '+07:00')`, so với cột lưu trữ dùng `UTC_TIMESTAMP(6)` (không `now()`). Đừng dùng `LocalDate.atStartOfDay()` không zone hay `ZoneId.systemDefault()`.
 9. **View frontend quá lớn:** `AdminView.vue` (~2200 dòng), `DriverView.vue`, `LandingView.vue`, `MyTicketsView.vue` > 800 dòng. Thêm tính năng lớn → tách component thay vì nối tiếp.
 
 ## Business Rules (BR) — nguồn chuẩn: [tai_lieu/00_dau_vao/BRD.md](../tai_lieu/00_dau_vao/BRD.md) §5
@@ -73,7 +73,7 @@ Code tham chiếu BR bằng comment/Javadoc (`// BR-04 ...`); vị trí từng B
 |---|---|
 | BR-01 | Lock ghế 5 phút, hết hạn tự nhả về `AVAILABLE` |
 | BR-02 | Tối đa 5 ghế/lần đặt |
-| BR-03 | Chống double booking (upsert có điều kiện `TripSeatStatusRepo.tryLockSeat` + unique `(trip_id, seat_id)` → 409) |
+| BR-03 | Chống double booking (`TripSeatStatusRepo.tryLockSeat`: `INSERT IGNORE` + `UPDATE` có điều kiện, + unique `(trip_id, seat_id)` → 409) |
 | BR-04 | Hủy vé: phí 10%, hoàn 90% vào ví |
 | BR-05 | Cảnh báo mất 10% trước khi confirm thanh toán |
 | BR-06 | Đóng bán vé trước giờ khởi hành 60 phút |

@@ -19,7 +19,7 @@
 | Truy vấn JPA khớp schema thật | Cần DB thật | ⬜ |
 | Luồng nghiệp vụ AC-01 … AC-20 | Kiểm thử thủ công | ⬜ |
 | Build frontend | `npm run build` | ✅ |
-| Cú pháp SQL | Cần chạy trên PostgreSQL | ⬜ |
+| Cú pháp SQL | Cần chạy trên MariaDB ≥ 10.6 (đã chuyển từ PostgreSQL — QĐ-11) | ⬜ |
 
 ## 3. Việc người nhận cần làm
 

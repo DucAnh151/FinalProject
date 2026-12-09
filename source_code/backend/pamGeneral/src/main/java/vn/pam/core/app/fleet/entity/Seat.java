@@ -20,6 +20,8 @@ public class Seat {
 
     private Integer floorNumber = 1;
 
+    // ROW_NUMBER là từ khoá của MariaDB/MySQL → bắt Hibernate quote tên cột
+    @Column(name = "`row_number`")
     private Integer rowNumber;
 
     private Integer colNumber;

@@ -7,7 +7,7 @@ Tìm chuyến → chọn ghế (sơ đồ thời gian thực) → đặt vé →
 |---|---|---|
 | Backend | Java 21 · Spring Boot 3.4 · Spring Data JPA · Spring Security (JWT) · Maven multi-module | [source_code/backend](source_code/backend) |
 | Frontend | Vue 3.5 · Vite 8 · Pinia 3 · Axios · JavaScript thuần | [source_code/frontend](source_code/frontend) |
-| CSDL | PostgreSQL — DB `pam_travel`, schema `public`, 21 bảng | [source_code/sql](source_code/sql) |
+| CSDL | MariaDB ≥ 10.6 (InnoDB, utf8mb4) — DB `pam_travel`, 21 bảng | [source_code/sql](source_code/sql) |
 | Tài liệu | BRD/SRS, phân tích, giải pháp, thiết kế, kiểm thử, bàn giao | [tai_lieu](tai_lieu) |
 
 ## Cấu trúc thư mục
@@ -37,11 +37,12 @@ FinalProject/
 
 ## Chạy nhanh (Windows)
 
-Yêu cầu: **JDK 21**, Maven 3.9+, Node.js ≥ 18, PostgreSQL có DB `pam_travel`.
+Yêu cầu: **JDK 21**, Maven 3.9+, Node.js ≥ 18, MariaDB ≥ 10.6 có DB `pam_travel` (utf8mb4).
 
 ```powershell
 # 1. CSDL — chỉ lần đầu, DB trống (xem source_code/sql/README.md)
 #    chạy DDL/01 → 03, rồi DML/01 nếu cần dữ liệu demo
+#    (hoặc DML/02_chuyen_du_lieu_tu_postgres.ps1 để chuyển dữ liệu cũ từ PostgreSQL)
 
 # 2. Backend — cổng 3001
 cd source_code\backend

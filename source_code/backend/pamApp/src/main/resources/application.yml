@@ -5,8 +5,8 @@ spring:
   application:
     name: pam-travel
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:pam_travel}
-    username: ${DB_USER:postgres}
+    url: jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:pam_travel}
+    username: ${DB_USER:root}
     password: ${DB_PASSWORD:}
   jpa:
     open-in-view: false
@@ -16,6 +16,7 @@ spring:
     properties:
       hibernate:
         jdbc:
+          # Cột DATETIME(6) của MariaDB không có múi giờ → quy ước LUÔN lưu UTC (Instant ↔ UTC)
           time_zone: UTC
         default_batch_fetch_size: 50
   jackson:

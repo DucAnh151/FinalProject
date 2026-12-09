@@ -1,13 +1,12 @@
 -- ============================================================
--- Pam Travel — VIEW v_trip_seat_summary
+-- Pam Travel — VIEW v_trip_seat_summary (MariaDB)
 -- Tổng hợp ghế theo chuyến: tổng ghế xe, đã bán, đang giữ, còn trống.
 -- Ghế LOCKED đã quá locked_until được tính là trống (BR-01: job nhả ghế
 -- chạy 60 giây/lần nên có độ trễ — view phản ánh trạng thái "thật").
+-- locked_until lưu giờ UTC → so với UTC_TIMESTAMP(), không dùng NOW() (giờ phiên).
 -- Dùng cho báo cáo / tra cứu tay trong DataGrip; backend không phụ thuộc view này.
 -- Idempotent: CREATE OR REPLACE.
 -- ============================================================
-
-SET search_path TO public;
 
 CREATE OR REPLACE VIEW v_trip_seat_summary AS
 SELECT t.id                                   AS trip_id,
@@ -17,11 +16,11 @@ SELECT t.id                                   AS trip_id,
        pd.name                                AS destination_name,
        o.name                                 AS operator_name,
        vt.total_seats,
-       COUNT(tss.id) FILTER (WHERE tss.status = 'CONFIRMED')                                   AS booked_seats,
-       COUNT(tss.id) FILTER (WHERE tss.status = 'LOCKED' AND tss.locked_until > NOW())      AS locked_seats,
+       COALESCE(SUM(tss.status = 'CONFIRMED'), 0)                                       AS booked_seats,
+       COALESCE(SUM(tss.status = 'LOCKED' AND tss.locked_until > UTC_TIMESTAMP(6)), 0)  AS locked_seats,
        vt.total_seats
-         - COUNT(tss.id) FILTER (WHERE tss.status = 'CONFIRMED')
-         - COUNT(tss.id) FILTER (WHERE tss.status = 'LOCKED' AND tss.locked_until > NOW())  AS available_seats
+         - COALESCE(SUM(tss.status = 'CONFIRMED'), 0)
+         - COALESCE(SUM(tss.status = 'LOCKED' AND tss.locked_until > UTC_TIMESTAMP(6)), 0) AS available_seats
   FROM trips t
   JOIN routes r          ON r.id  = t.route_id
   JOIN provinces po      ON po.id = r.origin_province_id

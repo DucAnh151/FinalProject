@@ -1,7 +1,7 @@
 # Kiến trúc Backend — `source_code/backend`
 
 Java 21 · Spring Boot 3.4.11 · Spring Data JPA (Hibernate 6) · Spring Security (JWT, jjwt 0.12) ·
-springdoc-openapi 2.8 · Lombok · PostgreSQL. Tổ chức theo mẫu `tpbh_service` của PBH.
+springdoc-openapi 2.8 · Lombok · MariaDB (driver `mariadb-java-client`). Tổ chức theo mẫu `tpbh_service` của PBH.
 
 ## 1. Module Maven
 
@@ -9,7 +9,7 @@ springdoc-openapi 2.8 · Lombok · PostgreSQL. Tổ chức theo mẫu `tpbh_serv
 |---|---|---|
 | `pom.xml` (parent `vn.pam:pam-travel-ws`) | Khai báo version, 2 module con | spring-boot-starter-parent 3.4.11 |
 | `pamGeneral` | Thư viện nghiệp vụ: entity, repo, service, mapper, security, tiện ích | web, data-jpa, security, jjwt, lombok |
-| `pamApp` | Ứng dụng chạy: `PamApplication`, controller, scheduler, `application.yml` | pamGeneral, springdoc, postgresql |
+| `pamApp` | Ứng dụng chạy: `PamApplication`, controller, scheduler, `application.yml` | pamGeneral, springdoc, mariadb-java-client |
 
 Build ra `pamApp/target/pam-travel.jar`. `.mvn/maven.config` ép dùng `.mvn/settings.xml` (Maven Central) để
 không bị `~/.m2/settings.xml` của máy công ty chuyển hướng sang repo nội bộ.
@@ -67,7 +67,7 @@ Lỗi → GlobalExceptionHandler → { "error": "Thông báo tiếng Việt" } (
 
 | Tình huống | Cách xử lý |
 |---|---|
-| Hai người giữ cùng ghế (BR-03) | `TripSeatStatusRepo.tryLockSeat`: `INSERT … ON CONFLICT (trip_id, seat_id) DO UPDATE … WHERE status='AVAILABLE' OR hết hạn`; trả 0 dòng → 409 |
+| Hai người giữ cùng ghế (BR-03) | `TripSeatStatusRepo.tryLockSeat` (`default` method, 2 bước native): `INSERT IGNORE` (0 nếu dòng `(trip_id, seat_id)` đã có) rồi `UPDATE … WHERE status='AVAILABLE' OR (status='LOCKED' AND locked_until <= UTC_TIMESTAMP(6))`; trả 0 dòng → 409 |
 | Trừ/cộng ví (BR-09) | `UserRepo.findByIdForUpdate` (khóa bi quan `SELECT … FOR UPDATE`) trước khi đổi số dư |
 | Xác nhận thanh toán 2 lần | Khóa bi quan booking + payment, kiểm trạng thái trong cùng transaction |
 | Nhả ghế hết hạn (BR-01) | `SeatUnlockerScheduler` 60 giây, mỗi booking hết hạn một transaction riêng (`BookingExpiryService`) |
@@ -77,7 +77,8 @@ Lỗi → GlobalExceptionHandler → { "error": "Thông báo tiếng Việt" } (
 
 - `open-in-view: false`, `ddl-auto: none`, `default_batch_fetch_size: 50`, `@EntityGraph` cho đường ToOne → tránh N+1.
 - Khoá ngoại: field id có `@Column(name="x_id")` + quan hệ `@ManyToOne(LAZY) @JoinColumn(insertable=false, updatable=false)` chỉ đọc.
-- Thời gian `TIMESTAMPTZ` ↔ `Instant`; JSONB `seat_layout_json` ↔ `@JdbcTypeCode(SqlTypes.JSON)`.
+- Thời gian `DATETIME(6)` luôn lưu UTC (`hibernate.jdbc.time_zone: UTC`) ↔ `Instant`; JSON `seat_layout_json` ↔ `@JdbcTypeCode(SqlTypes.JSON)`.
+- Cột trùng từ khoá `seats.row_number` → `` @Column(name = "`row_number`") ``.
 - Giá trị mặc định của DB khai báo lại bằng field initializer / `@PrePersist` (vì Hibernate insert cả cột null).
 
 ## 7. Cấu hình

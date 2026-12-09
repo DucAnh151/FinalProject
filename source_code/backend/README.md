@@ -1,6 +1,6 @@
 # Backend — Pam Travel
 
-Java 21 · Spring Boot 3.4 · Spring Data JPA · Spring Security (JWT) · PostgreSQL.
+Java 21 · Spring Boot 3.4 · Spring Data JPA · Spring Security (JWT) · MariaDB.
 Cổng mặc định `3001`, mọi API nằm dưới `/api`.
 
 | Module | Nội dung |
@@ -18,7 +18,7 @@ Cổng mặc định `3001`, mọi API nằm dưới `/api`.
 |---|---|---|
 | JDK | **21** | `& "C:\Program Files\Java\jdk-21.0.11\bin\java" -version` |
 | Maven | 3.9 trở lên | `mvn -v` |
-| PostgreSQL | đã có DB `pam_travel` | xem [../sql/README.md](../sql/README.md) |
+| MariaDB | ≥ 10.6, đã có DB `pam_travel` (utf8mb4) | xem [../sql/README.md](../sql/README.md) |
 
 Nếu `mvn -v` cho thấy **Java version: 17**, hãy trỏ phiên PowerShell hiện tại sang JDK 21 (mỗi lần mở PowerShell mới đều phải chạy lại):
 
@@ -43,10 +43,10 @@ notepad .env
 | Biến | Bắt buộc | Mặc định | Ghi chú |
 |---|:-:|---|---|
 | `DB_HOST` | | `localhost` | |
-| `DB_PORT` | | `5432` | |
+| `DB_PORT` | | `3306` | |
 | `DB_NAME` | | `pam_travel` | |
-| `DB_USER` | | `postgres` | |
-| `DB_PASSWORD` | ✔ | — | Mật khẩu PostgreSQL |
+| `DB_USER` | | `root` | |
+| `DB_PASSWORD` | ✔ | — | Mật khẩu MariaDB |
 | `JWT_SECRET` | ✔ | — | **Tối thiểu 32 ký tự**, nếu ngắn hơn ứng dụng không khởi động |
 | `JWT_EXPIRATION_MINUTES` | | `1440` | Hạn token (phút) |
 | `PORT` | | `3001` | Đổi thì phải sửa cả `VITE_API_BASE_URL` ở frontend |
@@ -125,8 +125,10 @@ Hai job tự chạy khi ứng dụng khởi động. Cả hai đều **ghi vào 
 | `release version 21 not supported` | Maven đang dùng JDK 17 | Đặt lại `JAVA_HOME` như Bước 0 |
 | Maven tải thư viện bị lỗi 401 / timeout | Chạy lệnh ở ngoài thư mục `backend` nên không ăn `.mvn/settings.xml` | `cd source_code\backend` rồi chạy lại |
 | Báo lỗi JWT secret khi khởi động | `JWT_SECRET` trống hoặc ngắn hơn 32 ký tự | Sinh lại theo Bước 1 |
-| `Connection refused` / `password authentication failed` | Sai `DB_*` hoặc PostgreSQL chưa chạy | Kiểm tra `.env` và dịch vụ PostgreSQL |
-| `relation "xxx" does not exist` | DB chưa có bảng | Chạy `../sql/DDL` |
+| `Communications link failure` / `Connection refused` | MariaDB chưa chạy hoặc sai `DB_HOST`/`DB_PORT` | Khởi động dịch vụ `MariaDB` (services.msc), kiểm tra `.env` (cổng mặc định `3306`) |
+| `Access denied for user 'root'@'localhost'` | Sai `DB_USER` / `DB_PASSWORD` | Kiểm tra `.env` |
+| `Unknown database 'pam_travel'` | Chưa tạo DB | Tạo DB `pam_travel` (`utf8mb4`), rồi chạy `../sql/DDL` |
+| `Table 'pam_travel.xxx' doesn't exist` / `Unknown column ...` | DB chưa có bảng / chưa chạy file DDL mới | Chạy `../sql/DDL` |
 | `Port 3001 was already in use` | Backend cũ vẫn đang chạy | `Get-NetTCPConnection -LocalPort 3001` để tìm PID, rồi `Stop-Process -Id <PID>` |
 | Frontend báo lỗi CORS | Địa chỉ frontend không có trong `CORS_ALLOWED_ORIGINS` | Thêm địa chỉ đó vào `.env` rồi khởi động lại |
 

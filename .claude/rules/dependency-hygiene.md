@@ -8,13 +8,13 @@ Parent `pom.xml` (`vn.pam:pam-travel-ws`) kế thừa `spring-boot-starter-paren
 
 | Dependency | Version | Module | Ghi chú |
 |---|---|---|---|
-| `spring-boot-starter-parent` | 3.4.11 | parent | Quyết định version Spring, Hibernate, Jackson, PostgreSQL driver... Không nâng lên 4.x khi chưa hỏi user |
+| `spring-boot-starter-parent` | 3.4.11 | parent | Quyết định version Spring, Hibernate, Jackson, MariaDB driver... Không nâng lên 4.x khi chưa hỏi user |
 | Java | 21 (`<java.version>`) | parent | Build cần JDK 21; máy mặc định JDK 17 → đặt `JAVA_HOME` |
 | `spring-boot-starter-web`, `-data-jpa`, `-security` | theo Boot | pamGeneral | |
 | `jjwt-api/impl/jackson` | 0.12.6 (`jjwt.version`) | pamGeneral | 3 artifact phải **cùng version** |
 | `lombok` | theo Boot | pamGeneral | Khai báo cả trong `annotationProcessorPaths` của compiler plugin |
 | `springdoc-openapi-starter-webmvc-ui` | 2.8.6 (`springdoc.version`) | pamApp | Phải khớp Spring Boot 3.4 |
-| `postgresql` | theo Boot | pamApp | |
+| `org.mariadb.jdbc:mariadb-java-client` | theo Boot (3.4.x) | pamApp | Thay `postgresql` từ 2026-12-09 (QĐ-11) |
 
 - Version mới khai báo ở `<properties>` / `<dependencyManagement>` của **parent**, module con chỉ khai `groupId` + `artifactId`.
 - Entity/service/repo cần lib → thêm vào `pamGeneral/pom.xml`; chỉ phục vụ chạy app/controller → `pamApp/pom.xml`.

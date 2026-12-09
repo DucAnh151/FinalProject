@@ -112,7 +112,7 @@ Tạo 2 output:
 | Backend | Java + Spring Boot (Maven multi-module) | 21 / 3.4.11 |
 | Persistence | Spring Data JPA (Hibernate 6) | theo Boot |
 | Auth | Spring Security + JWT (jjwt) | 0.12 |
-| DB | PostgreSQL | — |
+| DB | MariaDB (InnoDB, utf8mb4) | ≥ 10.6 |
 
 ## Kiến trúc
 [Sơ đồ hoặc mô tả các thành phần]

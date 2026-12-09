@@ -34,3 +34,13 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
   - Thay đổi hành vi so với Express: `tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md` §5. Lỗi/tồn đọng: `tai_lieu/05_kiem_thu/NHAT_KY_LOI.md`.
   - User cần: tạo `.env` cho backend/frontend; cập nhật `.claude/settings.local.json` (đường dẫn `.env` mới, bỏ quyền prisma, thêm `mvn`); quyết định thư mục `PBH/` (đang `.gitignore`).
   - Viết hướng dẫn setup từng bước (Windows) trong `source_code/sql/README.md`, `source_code/backend/README.md`, `source_code/frontend/README.md`.
+
+## 2026-12-09 — Chuyển CSDL từ PostgreSQL sang MariaDB
+
+- **Phạm vi**: `source_code/sql/**` (DDL, DML, views, congthuctinhtoan, README, mới `DML/02_chuyen_du_lieu_tu_postgres.ps1`), `source_code/backend/{pamApp/pom.xml, application.yml, .env.example}`, `TripSeatStatusRepo`, `PaymentRepoCustomImpl`, `Seat`, `.gitignore`, tài liệu `tai_lieu/` + `.claude/` + README.
+- **Thay đổi chính**:
+  - SQL viết lại theo MariaDB ≥ 10.6: `AUTO_INCREMENT`, `JSON`, `DATETIME(6)` lưu **UTC**, FK `FOREIGN KEY IF NOT EXISTS`, hàm 1 câu `RETURN`, view bỏ `FILTER`/`::`; seed đổi mốc giờ +07 → UTC.
+  - Backend: driver `mariadb-java-client`, JDBC `jdbc:mariadb://…:3306`; `tryLockSeat` (BR-03) = `INSERT IGNORE` + `UPDATE` có điều kiện (default method); doanh thu theo ngày dùng `CONVERT_TZ(...,'+07:00')`; `seats.row_number` quote backtick.
+  - Script PowerShell chỉ-đọc PostgreSQL (pg_dump) → sinh `DML/pam_travel_du_lieu_cu.mariadb.sql` để giữ dữ liệu cũ (gitignore `*.mariadb.sql`).
+- **Lý do**: yêu cầu user — dùng MariaDB, setup DB lại từ đầu, giữ dữ liệu cũ (QĐ-11).
+- **Ghi chú**: Đã verify `mvn -DskipTests package` (JDK 21) + parse script PS + test regex đổi giờ. **Chưa** chạy SQL nào trên MariaDB, chưa chạy backend với MariaDB thật. User tự chạy theo `source_code/sql/README.md`.

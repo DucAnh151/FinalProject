@@ -1,6 +1,6 @@
 ---
 name: java-senior-dev
-description: Senior Fullstack Developer cho Pam Travel — Java 21 + Spring Boot 3.4 (JPA, Security JWT) + PostgreSQL ở backend, Vue 3 + Pinia (JavaScript thuần) ở frontend. Nhận System Design của BA rồi implement. BẮT BUỘC đọc rules + skills trước khi code. Thay đổi schema phải sinh file SQL trong source_code/sql/DDL để user tự chạy.
+description: Senior Fullstack Developer cho Pam Travel — Java 21 + Spring Boot 3.4 (JPA, Security JWT) + MariaDB ở backend, Vue 3 + Pinia (JavaScript thuần) ở frontend. Nhận System Design của BA rồi implement. BẮT BUỘC đọc rules + skills trước khi code. Thay đổi schema phải sinh file SQL trong source_code/sql/DDL để user tự chạy.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: sonnet
 ---
@@ -46,9 +46,9 @@ grep -nE 'lang="ts"|console\.log|fetch\(|axios\.create|localhost:3001' <file .vu
 
 `ddl-auto: none` — Hibernate không đổi schema. Nếu implement cần đổi schema hoặc dữ liệu:
 
-- **KHÔNG tự chạy** `psql`, file `.sql`, hay bất cứ lệnh ghi DB nào. DB là dữ liệu thật của user.
+- **KHÔNG tự chạy** `mariadb`/`mysql`, `psql`, file `.sql`, hay bất cứ lệnh ghi DB nào. DB là dữ liệu thật của user.
 - Tạo file mới `source_code/sql/DDL/NN_YYYY-MM-DD_<slug>.sql` (`NN` = số kế tiếp sau file lớn nhất trong `DDL/`; ngày: `Get-Date -Format yyyy-MM-dd`).
-- Nội dung: header comment (task, mục đích, "idempotent, chạy lại an toàn"), `ADD COLUMN IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` / khối `DO $$ ... IF NOT EXISTS (SELECT 1 FROM pg_constraint ...) $$`, phần ROLLBACK dạng comment.
+- Nội dung: header comment (task, mục đích, "idempotent, chạy lại an toàn"), `ADD COLUMN IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` / `ADD CONSTRAINT c FOREIGN KEY IF NOT EXISTS (...)` (cú pháp MariaDB), phần ROLLBACK dạng comment.
 - Sửa entity JPA trong `pamGeneral/.../core/app/<domain>/entity/` khớp SQL (tên cột, kiểu, nullable, giá trị mặc định qua field initializer).
 - Đụng công thức BR → sửa cả `source_code/sql/congthuctinhtoan/` cho khớp. Cập nhật `tai_lieu/04_thiet_ke/TKCSDL.md`.
 - Nhắc user ở mục "Cần user chạy".

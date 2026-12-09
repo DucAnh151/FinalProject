@@ -8,22 +8,18 @@
 --
 -- Nguồn chuẩn trong code: BookingServiceImpl.cancel() (BusinessRule.REFUND_RATE, RoundingMode.FLOOR).
 -- Hàm SQL chỉ phục vụ đối soát, backend không gọi.
--- Idempotent: CREATE OR REPLACE.
+-- Idempotent: CREATE OR REPLACE (MariaDB). Thân hàm là 1 câu RETURN → không cần DELIMITER.
 -- ============================================================
-
-SET search_path TO public;
 
 CREATE OR REPLACE FUNCTION fn_refund_amount(p_paid_amount BIGINT)
 RETURNS BIGINT
-LANGUAGE sql IMMUTABLE AS $$
-    SELECT FLOOR(p_paid_amount::NUMERIC * 0.9)::BIGINT;
-$$;
+DETERMINISTIC NO SQL
+RETURN FLOOR(p_paid_amount * 0.9);
 
 CREATE OR REPLACE FUNCTION fn_cancel_fee(p_paid_amount BIGINT)
 RETURNS BIGINT
-LANGUAGE sql IMMUTABLE AS $$
-    SELECT p_paid_amount - fn_refund_amount(p_paid_amount);
-$$;
+DETERMINISTIC NO SQL
+RETURN p_paid_amount - fn_refund_amount(p_paid_amount);
 
 -- Ví dụ đối soát: tiền REFUND đã cộng ví có khớp 90% số đã trả không
 -- SELECT wt.booking_id, wt.amount AS refunded,

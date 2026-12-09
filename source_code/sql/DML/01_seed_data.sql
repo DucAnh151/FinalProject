@@ -1,44 +1,47 @@
 -- ============================================================
--- Pam Travel — DML 01: dữ liệu mẫu (seed)
--- ⚠️ CẢNH BÁO: TRUNCATE toàn bộ 21 bảng + RESTART IDENTITY trước khi insert.
+-- Pam Travel — DML 01: dữ liệu mẫu (seed) — MariaDB
+-- ⚠️ CẢNH BÁO: TRUNCATE toàn bộ 21 bảng (reset AUTO_INCREMENT) trước khi insert.
 --    Chỉ chạy trên DB dev/demo. KHÔNG chạy trên DB đang có dữ liệu thật.
 -- Yêu cầu: đã chạy DDL/01 → 03.
 -- Script chạy lại nhiều lần cho cùng kết quả (truncate rồi nạp lại).
--- Ghế LOCKED/PENDING trong seed được giữ 3 phút tính từ lúc chạy.
+-- Mọi mốc thời gian ghi theo GIỜ UTC (cột DATETIME lưu UTC):
+--   '2026-06-20 01:00:00' UTC = 08:00 ngày 20/06 giờ VN.
+-- Ghế LOCKED / booking PENDING trong seed được giữ 5 phút tính từ lúc chạy.
 -- Tài khoản mẫu: xem source_code/sql/README.md.
 -- ============================================================
 
-BEGIN;
-
-SET search_path TO public;
+SET NAMES utf8mb4;
 
 -- ============================================================
 -- 2. XOA DU LIEU CU VA RESET ID
+-- TRUNCATE tự commit và không chạy được khi còn khoá ngoại → tắt kiểm FK tạm thời.
 -- ============================================================
 
-TRUNCATE TABLE
-    wallet_transactions,
-    faqs,
-    popular_routes,
-    banners,
-    refunds,
-    reviews,
-    notifications,
-    tickets,
-    payments,
-    booking_seats,
-    bookings,
-    trip_seat_status,
-    trips,
-    route_stops,
-    routes,
-    seats,
-    vehicles,
-    vehicle_types,
-    operators,
-    provinces,
-    users
-    RESTART IDENTITY CASCADE;
+SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE `wallet_transactions`;
+TRUNCATE TABLE `faqs`;
+TRUNCATE TABLE `popular_routes`;
+TRUNCATE TABLE `banners`;
+TRUNCATE TABLE `refunds`;
+TRUNCATE TABLE `reviews`;
+TRUNCATE TABLE `notifications`;
+TRUNCATE TABLE `tickets`;
+TRUNCATE TABLE `payments`;
+TRUNCATE TABLE `booking_seats`;
+TRUNCATE TABLE `bookings`;
+TRUNCATE TABLE `trip_seat_status`;
+TRUNCATE TABLE `trips`;
+TRUNCATE TABLE `route_stops`;
+TRUNCATE TABLE `routes`;
+TRUNCATE TABLE `seats`;
+TRUNCATE TABLE `vehicles`;
+TRUNCATE TABLE `vehicle_types`;
+TRUNCATE TABLE `operators`;
+TRUNCATE TABLE `provinces`;
+TRUNCATE TABLE `users`;
+SET FOREIGN_KEY_CHECKS = 1;
+
+START TRANSACTION;
 
 -- ============================================================
 -- 3. MASTER DATA
@@ -77,7 +80,7 @@ INSERT INTO vehicles (operator_id, vehicle_type_id, license_plate, name) VALUES
                                                                              (4, 2, '29B-44444', 'Giường nằm KH-01'),
                                                                              (5, 3, '43B-55555', 'Ghế ngồi HV-01');
 
-INSERT INTO seats (vehicle_id, seat_name, floor_number, row_number, col_number) VALUES
+INSERT INTO seats (vehicle_id, seat_name, floor_number, `row_number`, col_number) VALUES
                                                                                     (1,'1-A1',1,1,1),(1,'1-A2',1,1,2),(1,'1-B1',1,2,1),(1,'1-B2',1,2,2),
                                                                                     (1,'1-C1',1,3,1),(1,'1-C2',1,3,2),(1,'1-D1',1,4,1),(1,'1-D2',1,4,2),
                                                                                     (1,'2-A1',2,1,1),(1,'2-A2',2,1,2),(1,'2-B1',2,2,1),(1,'2-B2',2,2,2),
@@ -135,59 +138,59 @@ INSERT INTO route_stops (route_id, province_id, stop_order, stop_name, offset_mi
 INSERT INTO trips (route_id, vehicle_id, operator_id, departure_time, arrival_time, price_override, status) VALUES
 
 -- Operator 1 (Phương Trang) — Hà Nội → Đà Nẵng
-(1,1,1,'2026-06-20 08:00:00+07','2026-06-21 00:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-20 20:00:00+07','2026-06-21 12:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-21 08:00:00+07','2026-06-22 00:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-22 08:00:00+07','2026-06-23 00:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-23 08:00:00+07','2026-06-24 00:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-24 08:00:00+07','2026-06-25 00:00:00+07',NULL,'OPEN'),
-(1,1,1,'2026-06-25 08:00:00+07','2026-06-26 00:00:00+07',NULL,'OPEN'),
+(1,1,1,'2026-06-20 01:00:00','2026-06-20 17:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-20 13:00:00','2026-06-21 05:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-21 01:00:00','2026-06-21 17:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-22 01:00:00','2026-06-22 17:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-23 01:00:00','2026-06-23 17:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-24 01:00:00','2026-06-24 17:00:00',NULL,'OPEN'),
+(1,1,1,'2026-06-25 01:00:00','2026-06-25 17:00:00',NULL,'OPEN'),
 
 -- Operator 2 (Thành Bưởi) — Hà Nội → Đà Nẵng
-(1,2,2,'2026-06-20 14:00:00+07','2026-06-21 06:00:00+07',320000,'OPEN'),
-(1,2,2,'2026-06-21 14:00:00+07','2026-06-22 06:00:00+07',320000,'OPEN'),
-(1,2,2,'2026-06-22 14:00:00+07','2026-06-23 06:00:00+07',320000,'OPEN'),
-(1,2,2,'2026-06-23 14:00:00+07','2026-06-24 06:00:00+07',320000,'OPEN'),
-(1,2,2,'2026-06-24 14:00:00+07','2026-06-25 06:00:00+07',320000,'OPEN'),
-(1,2,2,'2026-06-25 14:00:00+07','2026-06-26 06:00:00+07',320000,'OPEN'),
+(1,2,2,'2026-06-20 07:00:00','2026-06-20 23:00:00',320000,'OPEN'),
+(1,2,2,'2026-06-21 07:00:00','2026-06-21 23:00:00',320000,'OPEN'),
+(1,2,2,'2026-06-22 07:00:00','2026-06-22 23:00:00',320000,'OPEN'),
+(1,2,2,'2026-06-23 07:00:00','2026-06-23 23:00:00',320000,'OPEN'),
+(1,2,2,'2026-06-24 07:00:00','2026-06-24 23:00:00',320000,'OPEN'),
+(1,2,2,'2026-06-25 07:00:00','2026-06-25 23:00:00',320000,'OPEN'),
 
 -- Operator 3 (Hoàng Long) — Đà Nẵng → Hồ Chí Minh
-(2,3,3,'2026-06-20 06:00:00+07','2026-06-20 14:00:00+07',NULL,'OPEN'),
-(2,3,3,'2026-06-21 06:00:00+07','2026-06-21 14:00:00+07',NULL,'OPEN'),
-(2,3,3,'2026-06-22 06:00:00+07','2026-06-22 14:00:00+07',NULL,'OPEN'),
-(2,3,3,'2026-06-23 06:00:00+07','2026-06-23 14:00:00+07',NULL,'OPEN'),
-(2,3,3,'2026-06-24 06:00:00+07','2026-06-24 14:00:00+07',NULL,'OPEN'),
-(2,3,3,'2026-06-25 06:00:00+07','2026-06-25 14:00:00+07',NULL,'OPEN'),
+(2,3,3,'2026-06-19 23:00:00','2026-06-20 07:00:00',NULL,'OPEN'),
+(2,3,3,'2026-06-20 23:00:00','2026-06-21 07:00:00',NULL,'OPEN'),
+(2,3,3,'2026-06-21 23:00:00','2026-06-22 07:00:00',NULL,'OPEN'),
+(2,3,3,'2026-06-22 23:00:00','2026-06-23 07:00:00',NULL,'OPEN'),
+(2,3,3,'2026-06-23 23:00:00','2026-06-24 07:00:00',NULL,'OPEN'),
+(2,3,3,'2026-06-24 23:00:00','2026-06-25 07:00:00',NULL,'OPEN'),
 
 -- Operator 4 (Kumho) — Hà Nội → Hồ Chí Minh
-(3,4,4,'2026-06-20 18:00:00+07','2026-06-21 18:00:00+07',480000,'OPEN'),
-(3,4,4,'2026-06-21 18:00:00+07','2026-06-22 18:00:00+07',480000,'OPEN'),
-(3,4,4,'2026-06-22 18:00:00+07','2026-06-23 18:00:00+07',480000,'OPEN'),
-(3,4,4,'2026-06-23 18:00:00+07','2026-06-24 18:00:00+07',480000,'OPEN'),
-(3,4,4,'2026-06-24 18:00:00+07','2026-06-25 18:00:00+07',480000,'OPEN'),
-(3,4,4,'2026-06-25 18:00:00+07','2026-06-26 18:00:00+07',480000,'OPEN'),
+(3,4,4,'2026-06-20 11:00:00','2026-06-21 11:00:00',480000,'OPEN'),
+(3,4,4,'2026-06-21 11:00:00','2026-06-22 11:00:00',480000,'OPEN'),
+(3,4,4,'2026-06-22 11:00:00','2026-06-23 11:00:00',480000,'OPEN'),
+(3,4,4,'2026-06-23 11:00:00','2026-06-24 11:00:00',480000,'OPEN'),
+(3,4,4,'2026-06-24 11:00:00','2026-06-25 11:00:00',480000,'OPEN'),
+(3,4,4,'2026-06-25 11:00:00','2026-06-26 11:00:00',480000,'OPEN'),
 
 -- Operator 5 (Hải Vân) — Hà Nội → Hải Phòng
-(4,5,5,'2026-06-20 07:00:00+07','2026-06-20 09:00:00+07',NULL,'OPEN'),
-(4,5,5,'2026-06-21 07:00:00+07','2026-06-21 09:00:00+07',NULL,'OPEN'),
-(4,5,5,'2026-06-22 07:00:00+07','2026-06-22 09:00:00+07',NULL,'OPEN'),
-(4,5,5,'2026-06-23 07:00:00+07','2026-06-23 09:00:00+07',NULL,'OPEN'),
-(4,5,5,'2026-06-24 07:00:00+07','2026-06-24 09:00:00+07',NULL,'OPEN'),
-(4,5,5,'2026-06-25 07:00:00+07','2026-06-25 09:00:00+07',NULL,'OPEN'),
+(4,5,5,'2026-06-20 00:00:00','2026-06-20 02:00:00',NULL,'OPEN'),
+(4,5,5,'2026-06-21 00:00:00','2026-06-21 02:00:00',NULL,'OPEN'),
+(4,5,5,'2026-06-22 00:00:00','2026-06-22 02:00:00',NULL,'OPEN'),
+(4,5,5,'2026-06-23 00:00:00','2026-06-23 02:00:00',NULL,'OPEN'),
+(4,5,5,'2026-06-24 00:00:00','2026-06-24 02:00:00',NULL,'OPEN'),
+(4,5,5,'2026-06-25 00:00:00','2026-06-25 02:00:00',NULL,'OPEN'),
 
 -- Operator 5 (Hải Vân) — Hồ Chí Minh → Cần Thơ
-(5,5,5,'2026-06-20 13:00:00+07','2026-06-20 16:00:00+07',NULL,'OPEN'),
-(5,5,5,'2026-06-21 13:00:00+07','2026-06-21 16:00:00+07',NULL,'OPEN'),
-(5,5,5,'2026-06-22 13:00:00+07','2026-06-22 16:00:00+07',NULL,'OPEN'),
-(5,5,5,'2026-06-23 13:00:00+07','2026-06-23 16:00:00+07',NULL,'OPEN'),
-(5,5,5,'2026-06-24 13:00:00+07','2026-06-24 16:00:00+07',NULL,'OPEN'),
-(5,5,5,'2026-06-25 13:00:00+07','2026-06-25 16:00:00+07',NULL,'OPEN');
+(5,5,5,'2026-06-20 06:00:00','2026-06-20 09:00:00',NULL,'OPEN'),
+(5,5,5,'2026-06-21 06:00:00','2026-06-21 09:00:00',NULL,'OPEN'),
+(5,5,5,'2026-06-22 06:00:00','2026-06-22 09:00:00',NULL,'OPEN'),
+(5,5,5,'2026-06-23 06:00:00','2026-06-23 09:00:00',NULL,'OPEN'),
+(5,5,5,'2026-06-24 06:00:00','2026-06-24 09:00:00',NULL,'OPEN'),
+(5,5,5,'2026-06-25 06:00:00','2026-06-25 09:00:00',NULL,'OPEN');
 
 
 INSERT INTO bookings (user_id, trip_id, pickup_stop_id, dropoff_stop_id, total_amount, status, expires_at) VALUES
                                                                                                                (1, 1, 1,  3,  350000, 'CONFIRMED', NULL),
                                                                                                                (2, 1, 2,  4,  350000, 'CONFIRMED', NULL),
-                                                                                                               (3, 2, 1,  3,  320000, 'PENDING',   NOW() + INTERVAL '5 minutes'),
+                                                                                                               (3, 2, 1,  3,  320000, 'PENDING',   UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE),
                                                                                                                (4, 3, 5,  7,  180000, 'CANCELLED', NULL),
                                                                                                                (1, 4, 9, 11,  480000, 'CONFIRMED', NULL);
 
@@ -201,16 +204,16 @@ INSERT INTO booking_seats (booking_id, seat_id, passenger_name, passenger_phone)
 INSERT INTO trip_seat_status (trip_id, seat_id, status, locked_until, locked_by_user_id) VALUES
                                                                                              (1, 1,  'CONFIRMED', NULL, NULL),
                                                                                              (1, 2,  'CONFIRMED', NULL, NULL),
-                                                                                             (2, 17, 'LOCKED',    NOW() + INTERVAL '5 minutes', 3),
+                                                                                             (2, 17, 'LOCKED',    UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE, 3),
                                                                                              (3, 33, 'AVAILABLE', NULL, NULL),
                                                                                              (4, 49, 'CONFIRMED', NULL, NULL);
 
 INSERT INTO payments (booking_id, gateway, gateway_txn_id, amount, status, paid_at) VALUES
-                                                                                        (1, 'VNPAY', 'VNPAY-001', 350000, 'SUCCESS', '2026-06-10 10:00:00+07'),
-                                                                                        (2, 'MOMO',  'MOMO-002',  350000, 'SUCCESS', '2026-06-10 11:00:00+07'),
+                                                                                        (1, 'VNPAY', 'VNPAY-001', 350000, 'SUCCESS', '2026-06-10 03:00:00'),
+                                                                                        (2, 'MOMO',  'MOMO-002',  350000, 'SUCCESS', '2026-06-10 04:00:00'),
                                                                                         (3, 'VNPAY', 'VNPAY-003', 320000, 'PENDING', NULL),
                                                                                         (4, 'CARD',  'CARD-004',  180000, 'FAILED',  NULL),
-                                                                                        (5, 'MOMO',  'MOMO-005',  480000, 'SUCCESS', '2026-06-10 12:00:00+07');
+                                                                                        (5, 'MOMO',  'MOMO-005',  480000, 'SUCCESS', '2026-06-10 05:00:00');
 
 INSERT INTO tickets (booking_id, booking_seat_id, qr_code, status) VALUES
                                                                        (1, 1, 'PAM-1-1-001', 'ISSUED'),
@@ -220,11 +223,11 @@ INSERT INTO tickets (booking_id, booking_seat_id, qr_code, status) VALUES
                                                                        (5, 5, 'PAM-5-5-005', 'ISSUED');
 
 INSERT INTO refunds (booking_id, payment_id, amount, refund_rate, status, requested_at) VALUES
-                                                                                            (4, 4, 0,      0.00, 'COMPLETED',  '2026-06-10 08:00:00+07'),
-                                                                                            (3, 3, 160000, 0.50, 'PENDING',    '2026-06-10 09:00:00+07'),
-                                                                                            (1, 1, 350000, 1.00, 'PROCESSING', '2026-06-10 10:30:00+07'),
-                                                                                            (2, 2, 175000, 0.50, 'COMPLETED',  '2026-06-10 11:30:00+07'),
-                                                                                            (5, 5, 0,      0.00, 'PENDING',    '2026-06-10 12:30:00+07');
+                                                                                            (4, 4, 0,      0.00, 'COMPLETED',  '2026-06-10 01:00:00'),
+                                                                                            (3, 3, 160000, 0.50, 'PENDING',    '2026-06-10 02:00:00'),
+                                                                                            (1, 1, 350000, 1.00, 'PROCESSING', '2026-06-10 03:30:00'),
+                                                                                            (2, 2, 175000, 0.50, 'COMPLETED',  '2026-06-10 04:30:00'),
+                                                                                            (5, 5, 0,      0.00, 'PENDING',    '2026-06-10 05:30:00');
 
 INSERT INTO reviews (trip_id, user_id, booking_id, rating, comment) VALUES
                                                                         (1, 1, 1, 5, 'Xe sạch, đúng giờ, tài xế thân thiện.'),

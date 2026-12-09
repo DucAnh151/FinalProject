@@ -10,15 +10,17 @@ import java.util.List;
 
 public class PaymentRepoCustomImpl implements PaymentRepoCustom {
 
+    // paid_at lưu UTC; "ngày" tính theo giờ VN bằng offset +07:00 (VN không có giờ mùa hè,
+    // không cần nạp bảng múi giờ mysql.time_zone_* của MariaDB)
     private static final String SQL = """
-            SELECT CAST(DATE(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS TEXT) AS day,
-                   CAST(SUM(amount) AS BIGINT)                                AS revenue,
-                   CAST(COUNT(*) AS INTEGER)                                  AS cnt
+            SELECT DATE_FORMAT(CONVERT_TZ(paid_at, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
+                   SUM(amount)                                                     AS revenue,
+                   COUNT(*)                                                        AS cnt
               FROM payments
              WHERE status = :status
                AND paid_at >= :since
-             GROUP BY 1
-             ORDER BY 1 ASC
+             GROUP BY day
+             ORDER BY day ASC
             """;
 
     @PersistenceContext

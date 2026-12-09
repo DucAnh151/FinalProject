@@ -44,3 +44,9 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
   - Script PowerShell chỉ-đọc PostgreSQL (pg_dump) → sinh `DML/pam_travel_du_lieu_cu.mariadb.sql` để giữ dữ liệu cũ (gitignore `*.mariadb.sql`).
 - **Lý do**: yêu cầu user — dùng MariaDB, setup DB lại từ đầu, giữ dữ liệu cũ (QĐ-11).
 - **Ghi chú**: Đã verify `mvn -DskipTests package` (JDK 21) + parse script PS + test regex đổi giờ. **Chưa** chạy SQL nào trên MariaDB, chưa chạy backend với MariaDB thật. User tự chạy theo `source_code/sql/README.md`.
+
+## 2026-12-09 — Backend đọc được .env khi chạy từ IntelliJ
+
+- **Phạm vi**: `source_code/backend/pamApp/src/main/resources/application.yml`.
+- **Thay đổi chính**: `spring.config.import` đọc thêm `../.env` (working dir = `pamApp`, mặc định của IntelliJ) ngoài `.env` ở thư mục hiện tại.
+- **Lý do**: user chạy từ IntelliJ bị `JWT_SECRET chưa cấu hình` vì không tìm thấy `source_code/backend/.env`.

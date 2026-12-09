@@ -1,7 +1,10 @@
 # Đọc biến môi trường từ file .env ở thư mục chạy lệnh (source_code/backend)
 spring:
   config:
-    import: optional:file:.env[.properties]
+    # ../.env: khi IDE chạy với working dir = module pamApp (mặc định của IntelliJ)
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
   application:
     name: pam-travel
   datasource:

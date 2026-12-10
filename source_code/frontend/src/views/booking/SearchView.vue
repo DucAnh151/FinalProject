@@ -159,16 +159,12 @@ const selectedTimeSlots = ref([])
 const sortBy = ref('price-asc')
 
 onMounted(() => {
-  const results = sessionStorage.getItem('search_results')
-  const form    = sessionStorage.getItem('search_form')
-  const provs   = sessionStorage.getItem('provinces_cache')
+  const bookStore = useBookingStore()
+  if (!bookStore.searchResults) { router.push('/'); return }
 
-  if (!results) { router.push('/'); return }
-
-  const data   = JSON.parse(results)
-  allTrips.value = data.trips || []
-  searchForm.value = form ? JSON.parse(form) : null
-  provinces.value  = provs ? JSON.parse(provs) : []
+  allTrips.value = bookStore.searchResults.trips || []
+  searchForm.value = bookStore.searchForm
+  provinces.value  = bookStore.provinces
   loading.value    = false
 })
 
@@ -235,10 +231,7 @@ const filteredAndSortedTrips = computed(() => {
 })
 
 function selectTrip(trip) {
-  // Lưu vào bookingStore thay sessionStorage thô
-  const bookStore = useBookingStore()
-  bookStore.setSelectedTrip(trip)
-  sessionStorage.setItem('selected_trip', JSON.stringify(trip))
+  useBookingStore().setSelectedTrip(trip)
   router.push(`/trips/${trip.id}/seats`)
 }
 

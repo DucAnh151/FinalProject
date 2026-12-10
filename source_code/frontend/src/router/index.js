@@ -57,6 +57,16 @@ const routes = [
     meta: { requiresAuth: true, role: 'ADMIN' }
   },
   {
+    path: '/complaints',
+    component: () => import('@/views/user/MyComplaintsView.vue'),
+    meta: { requiresAuth: true, disallowRoles: ['ADMIN', 'DRIVER'] }
+  },
+  {
+    path: '/quy-dinh',
+    component: () => import('@/views/home/PolicyView.vue'),
+    meta: { guestOrAuth: true }
+  },
+  {
     path: '/settings',
     component: () => import('@/views/user/SettingsView.vue'),
     meta: { requiresAuth: true }

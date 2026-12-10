@@ -1,6 +1,7 @@
 package vn.pam.core.app.wallet.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +11,7 @@ import vn.pam.common.util.MoneyUtil;
 import vn.pam.core.app.notification.model.OtpRecord;
 import vn.pam.core.app.notification.service.OtpService;
 import vn.pam.core.app.user.entity.User;
+import vn.pam.core.app.user.service.AttemptLimiter;
 import vn.pam.core.app.user.service.LoyaltyService;
 import vn.pam.core.app.user.service.UserLookup;
 import vn.pam.core.app.wallet.entity.WalletTransaction;
@@ -31,6 +33,7 @@ public class WalletServiceImpl implements WalletService {
     private final LoyaltyService loyaltyService;
     private final OtpService otpService;
     private final PasswordEncoder passwordEncoder;
+    private final AttemptLimiter attemptLimiter;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,7 +57,7 @@ public class WalletServiceImpl implements WalletService {
         User user = userLookup.require(userId);
         verifyPin(user, sdi.pin(), "Mã PIN thanh toán không đúng");
 
-        String otp = otpService.issue(userId, AppStatus.Notification.OTP_TOPUP, Map.of("amount", sdi.amount()));
+        String otp = otpService.issue(userId, AppStatus.OtpPurpose.TOPUP, Map.of("amount", sdi.amount()));
         boolean expose = otpService.exposeInResponse();
         String message = expose ? "Mã OTP đã được gửi (dev: OTP = " + otp + ")" : "Mã OTP đã được gửi";
         return new OtpIssuedSdo(true, null, message, expose ? otp : null);
@@ -66,7 +69,7 @@ public class WalletServiceImpl implements WalletService {
         if (sdi.amount() == null || sdi.amount() <= 0 || isBlank(sdi.otp())) {
             throw BusinessException.badRequest("Thiếu thông tin xác nhận");
         }
-        OtpRecord otp = otpService.verifyLatest(userId, AppStatus.Notification.OTP_TOPUP, sdi.otp());
+        OtpRecord otp = otpService.verifyLatest(userId, AppStatus.OtpPurpose.TOPUP, sdi.otp());
         if (otp.data().path("amount").asLong(-1) != sdi.amount()) {
             throw BusinessException.badRequest("OTP không khớp số tiền");
         }
@@ -112,10 +115,13 @@ public class WalletServiceImpl implements WalletService {
         if (user.getPaymentPin() == null) {
             throw BusinessException.badRequest("Bạn chưa cài mật khẩu thanh toán");
         }
+        // BR-19: sai 5 lần → khoá PIN 15 phút
+        attemptLimiter.assertNotLocked(user, AttemptLimiter.Kind.PIN);
         // 400 thay vì 401: 401 làm frontend tự đăng xuất
         if (pin == null || !passwordEncoder.matches(pin, user.getPaymentPin())) {
-            throw BusinessException.badRequest(wrongPinMessage);
+            throw attemptLimiter.recordFailure(user.getId(), AttemptLimiter.Kind.PIN, HttpStatus.BAD_REQUEST, wrongPinMessage);
         }
+        attemptLimiter.reset(user, AttemptLimiter.Kind.PIN);
     }
 
     private void record(User user, String type, long amount, String description, Long bookingId) {

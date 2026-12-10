@@ -27,6 +27,8 @@ public final class AppStatus {
         public static final String OPEN = "OPEN";
         public static final String CLOSED = "CLOSED";
         public static final String COMPLETED = "COMPLETED";
+        /** Chuyến bị nhà xe hủy/hoãn (admin đặt tay khi sửa chuyến) — căn cứ khiếu nại TRIP_CANCELLED_BY_OPERATOR. */
+        public static final String CANCELLED = "CANCELLED";
 
         private Trip() {
         }
@@ -94,11 +96,66 @@ public final class AppStatus {
         }
     }
 
-    public static final class Notification {
-        public static final String OTP_PAYMENT = "OTP_PAYMENT";
-        public static final String OTP_TOPUP = "OTP_TOPUP";
+    /** Loại thông báo (bảng notifications). */
+    public static final class NotificationType {
+        public static final String ADMIN_MESSAGE = "ADMIN_MESSAGE";
+        public static final String BOOKING_CONFIRMED = "BOOKING_CONFIRMED";
+        public static final String REFUND = "REFUND";
+        public static final String COMPLAINT = "COMPLAINT";
 
-        private Notification() {
+        private NotificationType() {
+        }
+    }
+
+    /** Đối tượng nhận khi admin gửi thông báo. */
+    public static final class NotificationTarget {
+        public static final String ALL_CUSTOMERS = "ALL_CUSTOMERS";
+        public static final String ALL_DRIVERS = "ALL_DRIVERS";
+        public static final String ALL = "ALL";
+        public static final String USER = "USER";
+
+        private NotificationTarget() {
+        }
+    }
+
+    /** Mục đích của OTP (bảng otp_codes). */
+    public static final class OtpPurpose {
+        public static final String PAYMENT = "PAYMENT";
+        public static final String TOPUP = "TOPUP";
+        public static final String RESET_PASSWORD = "RESET_PASSWORD";
+
+        private OtpPurpose() {
+        }
+    }
+
+    /** Trạng thái khiếu nại (BR-20). */
+    public static final class Complaint {
+        public static final String PENDING = "PENDING";
+        public static final String APPROVED = "APPROVED";
+        public static final String REJECTED = "REJECTED";
+
+        private Complaint() {
+        }
+    }
+
+    /** Loại khiếu nại được chấp nhận (BR-20, quyết định D-4). */
+    public static final class ComplaintType {
+        /** Khách đã trả tiền nhưng vé vẫn PENDING. */
+        public static final String PAID_BUT_PENDING = "PAID_BUT_PENDING";
+        /** Chuyến bị nhà xe hủy/hoãn. */
+        public static final String TRIP_CANCELLED_BY_OPERATOR = "TRIP_CANCELLED_BY_OPERATOR";
+        /** Hủy vé CONFIRMED vì lý do bất khả kháng. */
+        public static final String FORCE_MAJEURE = "FORCE_MAJEURE";
+
+        private ComplaintType() {
+        }
+    }
+
+    /** Trạng thái bảng refunds. */
+    public static final class RefundStatus {
+        public static final String COMPLETED = "COMPLETED";
+
+        private RefundStatus() {
         }
     }
 }

@@ -51,8 +51,8 @@ Khi được gọi:
   ```bash
   grep -rn "pam_user" source_code/frontend/src --include="*.vue"
   ```
-  Kết quả phải rỗng (chỉ `store/modules/auth.js` và `utils/http/axios.js` được phép). Lưu ý: `SeatMapView`/`BookingView`/`PaymentView` đang dùng `sessionStorage` key `selected_trip`/`current_booking`/`payment_data` (code cũ, giữ tương thích) — đừng thêm key mới kiểu đó, dữ liệu luồng đặt vé đặt ở `useBookingStore`.
-- [ ] Action đổi dữ liệu user gọi `this.setUser(...)` (cập nhật `this.user` + `sessionStorage`, giữ `token`).
+  Kết quả phải rỗng (chỉ `store/modules/auth.js` và `utils/http/axios.js` được phép). Luồng đặt vé đã chuyển hết sang `useBookingStore` (L-13) — không thêm `sessionStorage` cho dữ liệu luồng; phiên là cookie HttpOnly, không lưu token ở storage.
+- [ ] Action đổi dữ liệu user gọi `this.setUser(...)` (cập nhật `this.user` trong bộ nhớ; không có token/storage).
 - [ ] Dữ liệu dẫn xuất đặt ở `getters`/`computed`, không tính lại ở nhiều view.
 
 ### Router & phân quyền
@@ -86,7 +86,7 @@ Khi được gọi:
 - [ ] Không `console.log` còn sót: `grep -rn "console.log" source_code/frontend/src`.
 - [ ] Không `v-html` với dữ liệu từ user/API khi chưa sanitize.
 - [ ] Không hard-code token, URL môi trường (dùng `import.meta.env.VITE_*`).
-- [ ] Không gửi mã vé/dữ liệu user ra dịch vụ ngoài; QR mới dùng `qrcode` (không thêm chỗ dùng `api.qrserver.com`).
+- [ ] Không gửi mã vé/dữ liệu user ra dịch vụ ngoài; QR mới dùng `qrcode` (L-05 đã sửa, dùng `components/TicketQr`; không thêm dịch vụ QR ngoài).
 - [ ] Không thêm UI framework / dependency mới mà chưa hỏi user.
 
 ### Build

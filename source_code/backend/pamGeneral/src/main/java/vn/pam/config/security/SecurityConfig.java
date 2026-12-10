@@ -45,8 +45,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/trips/**", "/api/landing/**", "/api/reviews/recent").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/logout",
+                    "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/trips/**", "/api/landing/**", "/api/reviews/recent",
+                    "/api/policies", "/api/policies/**").permitAll()
+                // Ảnh đã upload (avatar, logo, banner...) hiển thị công khai; tên file là UUID khó đoán
+                .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                 // Alias cũ: màn tài xế gọi qua /api/admin/driver-*
                 .requestMatchers("/api/admin/driver-trips", "/api/admin/driver-manifest/**").hasAnyRole(DRIVER, ADMIN)
                 .requestMatchers("/api/admin/**").hasRole(ADMIN)
@@ -66,7 +70,9 @@ public class SecurityConfig {
         CorsConfiguration cfg = new CorsConfiguration();
         cfg.setAllowedOrigins(Arrays.stream(allowedOrigins.split(",")).map(String::trim).toList());
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        cfg.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cfg.setAllowedHeaders(List.of("Content-Type"));
+        // L-10: JWT đi bằng cookie → trình duyệt phải được phép gửi kèm credentials
+        cfg.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cfg);
         return source;

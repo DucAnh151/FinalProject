@@ -12,6 +12,8 @@ import vn.pam.core.app.trip.entity.Trip;
 import vn.pam.core.app.trip.mapper.TripMapper;
 import vn.pam.core.app.user.entity.User;
 
+import java.time.Instant;
+
 @Component
 public class AdminMapper {
 
@@ -53,13 +55,18 @@ public class AdminMapper {
     /** Danh sách user: đủ field, kể cả ví và hạng. */
     public AdminUserSdo toUser(User u) {
         return new AdminUserSdo(u.getId(), u.getFullName(), u.getEmail(), u.getPhoneNumber(), u.getRole(),
-                u.getIsActive(), u.getCreatedAt(), u.balance(), u.tier());
+                u.getIsActive(), u.getCreatedAt(), u.balance(), u.tier(),
+                activeLock(u.getLoginLockedUntil()), activeLock(u.getPinLockedUntil()));
+    }
+
+    private static Instant activeLock(Instant until) {
+        return until != null && until.isAfter(Instant.now()) ? until : null;
     }
 
     /** Response tạo/sửa user: không kèm ví/hạng (giữ shape API cũ). */
     public AdminUserSdo toUserBasic(User u, boolean withCreatedAt) {
         return new AdminUserSdo(u.getId(), u.getFullName(), u.getEmail(), u.getPhoneNumber(), u.getRole(),
-                u.getIsActive(), withCreatedAt ? u.getCreatedAt() : null, null, null);
+                u.getIsActive(), withCreatedAt ? u.getCreatedAt() : null, null, null, null, null);
     }
 
     public AdminPaymentSdo toPayment(Payment p) {

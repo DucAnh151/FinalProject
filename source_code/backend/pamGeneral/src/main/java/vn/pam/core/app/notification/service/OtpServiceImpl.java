@@ -5,66 +5,81 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
 import vn.pam.common.util.OtpUtil;
-import vn.pam.core.app.notification.entity.Notification;
+import vn.pam.core.app.notification.entity.OtpCode;
 import vn.pam.core.app.notification.model.OtpRecord;
-import vn.pam.core.app.notification.repo.NotificationRepo;
+import vn.pam.core.app.notification.repo.OtpCodeRepo;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class OtpServiceImpl implements OtpService {
 
-    private final NotificationRepo notificationRepo;
+    private static final String NOT_FOUND = "OTP không tồn tại hoặc đã hết hạn. Vui lòng yêu cầu mã mới";
+    private static final String REVOKED = "Mã OTP đã bị huỷ do nhập sai quá "
+            + BusinessRule.OTP_MAX_ATTEMPTS + " lần. Vui lòng yêu cầu mã mới";
+
+    private final OtpCodeRepo otpCodeRepo;
+    private final OtpAttemptRecorder attemptRecorder;
+    private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
 
     @Value("${pam.otp.expose-in-response:false}")
     private boolean exposeInResponse;
 
     @Override
-    public String issue(Long userId, String type, Map<String, Object> data) {
-        String otp = OtpUtil.generate();
-        Map<String, Object> content = new LinkedHashMap<>();
-        content.put("otp", otp);
-        content.putAll(data);
-        content.put("expiry", Instant.now().plus(BusinessRule.OTP_TTL_MINUTES, ChronoUnit.MINUTES).toString());
+    @Transactional
+    public String issue(Long userId, String purpose, Map<String, Object> data) {
+        Instant now = Instant.now();
+        assertResendAllowed(userId, purpose, now);
+        otpCodeRepo.expireActive(userId, purpose, now);
 
-        Notification n = new Notification();
-        n.setUserId(userId);
-        n.setType(type);
-        n.setContent(toJson(content));
-        notificationRepo.save(n);
+        String otp = OtpUtil.generate();
+        OtpCode code = new OtpCode();
+        code.setUserId(userId);
+        code.setPurpose(purpose);
+        code.setCodeHash(passwordEncoder.encode(otp));
+        code.setPayload(toJson(data));
+        code.setExpiresAt(now.plus(BusinessRule.OTP_TTL_MINUTES, ChronoUnit.MINUTES));
+        code.setCreatedAt(now);
+        otpCodeRepo.save(code);
         return otp;
     }
 
     @Override
-    public OtpRecord verifyLatest(Long userId, String type, String otp) {
-        Notification n = notificationRepo.findFirstByUserIdAndTypeAndIsReadFalseOrderByCreatedAtDesc(userId, type)
-                .orElseThrow(() -> BusinessException.badRequest("Không tìm thấy OTP"));
-        JsonNode content = parse(n.getContent());
-
+    public OtpRecord verifyLatest(Long userId, String purpose, String otp) {
+        OtpCode code = otpCodeRepo.findFirstByUserIdAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(userId, purpose)
+                .orElseThrow(() -> BusinessException.badRequest(NOT_FOUND));
+        if (!Instant.now().isBefore(code.getExpiresAt())) {
+            throw BusinessException.badRequest(NOT_FOUND);
+        }
+        if (code.attempts() >= BusinessRule.OTP_MAX_ATTEMPTS) {
+            throw BusinessException.badRequest(REVOKED);
+        }
         // 400 thay vì 401: 401 làm frontend tự đăng xuất
-        if (!OtpUtil.matches(content.path("otp").asText(null), otp)) {
-            throw BusinessException.badRequest("OTP không đúng");
+        if (otp == null || !passwordEncoder.matches(otp.trim(), code.getCodeHash())) {
+            attemptRecorder.recordWrong(code.getId());
+            int remaining = BusinessRule.OTP_MAX_ATTEMPTS - code.attempts() - 1;
+            throw BusinessException.badRequest(remaining > 0
+                    ? "OTP không đúng (còn " + remaining + " lần thử)"
+                    : REVOKED);
         }
-        if (isExpired(content.path("expiry").asText(null))) {
-            throw BusinessException.badRequest("OTP đã hết hạn");
-        }
-        return new OtpRecord(n, content);
+        return new OtpRecord(code, parse(code.getPayload()));
     }
 
     @Override
     public void markUsed(OtpRecord record) {
-        record.notification().setIsRead(true);
-        notificationRepo.save(record.notification());
+        record.code().setUsedAt(Instant.now());
+        otpCodeRepo.save(record.code());
     }
 
     @Override
@@ -72,27 +87,30 @@ public class OtpServiceImpl implements OtpService {
         return exposeInResponse;
     }
 
-    private static boolean isExpired(String expiry) {
+    /** BR-12: chờ 60 giây giữa hai lần xin OTP cùng mục đích. */
+    private void assertResendAllowed(Long userId, String purpose, Instant now) {
+        otpCodeRepo.findFirstByUserIdAndPurposeOrderByCreatedAtDescIdDesc(userId, purpose).ifPresent(last -> {
+            long waited = Duration.between(last.getCreatedAt(), now).getSeconds();
+            if (waited < BusinessRule.OTP_RESEND_SECONDS) {
+                throw BusinessException.tooManyRequests("Vui lòng đợi "
+                        + (BusinessRule.OTP_RESEND_SECONDS - waited) + " giây trước khi yêu cầu OTP mới");
+            }
+        });
+    }
+
+    private String toJson(Map<String, Object> data) {
         try {
-            return expiry == null || Instant.now().isAfter(Instant.parse(expiry));
-        } catch (DateTimeParseException e) {
-            return true;
+            return objectMapper.writeValueAsString(data);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Không ghi được dữ liệu OTP", e);
         }
     }
 
-    private String toJson(Map<String, Object> content) {
+    private JsonNode parse(String payload) {
         try {
-            return objectMapper.writeValueAsString(content);
+            return objectMapper.readTree(payload == null ? "{}" : payload);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Không ghi được nội dung OTP", e);
-        }
-    }
-
-    private JsonNode parse(String content) {
-        try {
-            return objectMapper.readTree(content);
-        } catch (JsonProcessingException e) {
-            throw BusinessException.badRequest("Không tìm thấy OTP");
+            throw BusinessException.badRequest(NOT_FOUND);
         }
     }
 }

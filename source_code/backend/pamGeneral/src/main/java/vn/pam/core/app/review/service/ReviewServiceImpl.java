@@ -9,12 +9,16 @@ import vn.pam.common.exception.BusinessException;
 import vn.pam.common.util.TextUtil;
 import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.repo.BookingRepo;
+import vn.pam.core.app.fleet.entity.Operator;
+import vn.pam.core.app.fleet.repo.OperatorRepo;
 import vn.pam.core.app.review.entity.Review;
 import vn.pam.core.app.review.model.*;
 import vn.pam.core.app.review.repo.ReviewRepo;
 import vn.pam.core.app.trip.mapper.TripMapper;
 import vn.pam.core.app.user.entity.User;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -28,6 +32,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     private final ReviewRepo reviewRepo;
     private final BookingRepo bookingRepo;
+    private final OperatorRepo operatorRepo;
 
     @Override
     @Transactional
@@ -59,8 +64,20 @@ public class ReviewServiceImpl implements ReviewService {
         review.setRating(sdi.rating());
         review.setComment(TextUtil.trimToNull(sdi.comment()));
         reviewRepo.save(review);
+        refreshOperatorRating(booking.getTrip().getOperatorId());
 
         return new ReviewCreatedSdo(true, new ReviewCreatedSdo.Brief(review.getId(), review.getRating(), review.getComment()));
+    }
+
+    /** PYC-01 §3.6: rating = AVG(reviews.rating) làm tròn 1 chữ số, tính lại ngay trong transaction tạo review. */
+    private void refreshOperatorRating(Integer operatorId) {
+        Operator operator = operatorRepo.findByIdForUpdate(operatorId)
+                .orElseThrow(() -> BusinessException.notFound("Không tìm thấy nhà xe"));
+        Object[] row = reviewRepo.aggregateByOperator(operatorId).get(0);
+        long count = ((Number) row[1]).longValue();
+        operator.setReviewCount((int) count);
+        operator.setRating(row[0] == null ? null
+                : BigDecimal.valueOf(((Number) row[0]).doubleValue()).setScale(1, RoundingMode.HALF_UP));
     }
 
     @Override

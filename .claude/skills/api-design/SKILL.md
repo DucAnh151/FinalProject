@@ -297,12 +297,12 @@ Lỗi được `GlobalExceptionHandler` chuyển thành `{ "error": "..." }`; 50
 | Thành công (ghi) | record `XxxSdo` có `success: true` + dữ liệu, hoặc `SuccessSdo.ok("...")` |
 | Thành công (đọc) | record/list domain: `{ total, trips: [...] }`, `{ user: {...} }`, `[...]` |
 | Tạo mới | `201` qua `ResponseEntity.status(HttpStatus.CREATED)` |
-| Danh sách | thêm `total` khi có phân trang |
+| Danh sách | admin: `?page=&size=&q=&status=` (page từ 1, size mặc định 20, tối đa 100) → `{ items, total, page, size }` (`PageSdo`, `PageUtil`) |
 | Id / tiền | `Long`/`Integer`/`long` trong record — số nguyên VNĐ, không `double` cho tiền |
 | Ngày giờ | `Instant` → chuỗi ISO UTC; input ngày `YYYY-MM-DD` theo giờ VN (`DateUtil`) |
-| Auth | JWT Bearer; quyền theo path ở `SecurityConfig`; API nhận `userId` → `CurrentUser.assertSelf` (khác token → 403) |
-| Mã lỗi đặc thù | Sai PIN/OTP/mật khẩu hiện tại → **400** (không 401); ghế bị giữ / trùng SĐT-email → **409** |
-| Rate limit | **chưa có** (nợ L-08) |
+| Auth | JWT trong cookie HttpOnly `pam_token` (không header Bearer); quyền theo path ở `SecurityConfig`; API nhận `userId` → `CurrentUser.assertSelf` (khác token → 403) |
+| Mã lỗi đặc thù | Sai PIN/OTP/mật khẩu hiện tại → **400** (không 401); ghế bị giữ / trùng SĐT-email → **409**; đang khoá tạm / xin OTP quá sớm → **429** (`tooManyRequests`) |
+| Rate limit | Chỉ khoá theo tài khoản (BR-19) và OTP (BR-12); chưa theo IP (nợ L-08 một phần) |
 | OpenAPI/Swagger | springdoc tự sinh: `/swagger-ui.html`, `/v3/api-docs` — mỗi handler có `@Operation(summary)` tiếng Việt, mỗi controller có `@Tag` |
 
 Đổi tên field response của endpoint đã có là **breaking change** cho frontend — phải sửa đồng thời `source_code/frontend/src` và nêu rõ cho Leader.

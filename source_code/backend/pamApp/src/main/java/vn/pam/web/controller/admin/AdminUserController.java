@@ -6,13 +6,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import vn.pam.common.model.PageSdo;
 import vn.pam.common.model.PatchBody;
 import vn.pam.common.model.SuccessSdo;
 import vn.pam.core.app.admin.model.*;
 import vn.pam.core.app.admin.service.AdminUserService;
 import vn.pam.core.app.wallet.model.WalletBalanceSdo;
 
-import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -23,11 +23,15 @@ public class AdminUserController {
 
     private final AdminUserService adminUserService;
 
-    // GET /api/admin/users?role=
+    // GET /api/admin/users?page=&size=&q=&role=&status=
     @GetMapping
-    @Operation(summary = "Danh sách user, lọc theo role")
-    public List<AdminUserSdo> list(@RequestParam(required = false) String role) {
-        return adminUserService.list(role);
+    @Operation(summary = "Danh sách user phân trang (page từ 1, size mặc định 20, tối đa 100); lọc role, status=ACTIVE|INACTIVE")
+    public PageSdo<AdminUserSdo> list(@RequestParam(required = false) Integer page,
+                                      @RequestParam(required = false) Integer size,
+                                      @RequestParam(required = false) String q,
+                                      @RequestParam(required = false) String role,
+                                      @RequestParam(required = false) String status) {
+        return adminUserService.list(page, size, q, role, status);
     }
 
     // POST /api/admin/users
@@ -71,6 +75,13 @@ public class AdminUserController {
     @Operation(summary = "Nâng VIP thủ công")
     public UserTierSdo upgradeVip(@PathVariable Long id) {
         return adminUserService.upgradeVip(id);
+    }
+
+    // POST /api/admin/users/{id}/unlock
+    @PostMapping("/{id}/unlock")
+    @Operation(summary = "Mở khoá sớm tài khoản bị khoá tạm do nhập sai mật khẩu/PIN (BR-19)")
+    public AdminUserSdo unlock(@PathVariable Long id) {
+        return adminUserService.unlock(id);
     }
 
     // DELETE /api/admin/users/{id}

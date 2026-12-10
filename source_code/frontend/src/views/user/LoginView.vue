@@ -68,11 +68,70 @@
             <span>{{ loading ? ui.t.auth.loggingIn : ui.t.auth.loginBtn }}</span>
           </button>
 
+          <div class="forgot-row">
+            <a href="#" class="forgot-link" @click.prevent="openForgot">{{ ui.t.auth.forgotLink }}</a>
+          </div>
+
           <div class="hint">
             <strong>{{ ui.isEn ? 'Test Accounts:' : 'Tài khoản thử nghiệm:' }}</strong><br>
             👤 admin@pamtravel.vn / admin123 (ADMIN)<br>
             👤 driver1@travel.vn / driver123 (DRIVER)<br>
             👤 khach1@gmail.com / customer123 (CUSTOMER)
+          </div>
+        </div>
+
+        <!-- ── QUÊN MẬT KHẨU (PYC-01 §3.5): bước 1 nhập tài khoản, bước 2 nhập OTP + mật khẩu mới ── -->
+        <div v-if="tab === 'forgot'">
+          <div class="form-title">{{ ui.t.auth.forgotTitle }}</div>
+          <div class="form-sub">{{ forgotStep === 1 ? ui.t.auth.forgotSub : ui.t.auth.forgotSubStep2 }}</div>
+
+          <div v-if="error"   class="alert alert-error">{{ error }}</div>
+          <div v-if="success" class="alert alert-success">{{ success }}</div>
+          <div v-if="devOtp"  class="alert alert-success">{{ ui.t.auth.devOtp }} <strong>{{ devOtp }}</strong></div>
+
+          <div class="field">
+            <label>{{ ui.t.auth.identifier }}</label>
+            <input
+              v-model.trim="forgotForm.identifier"
+              type="text"
+              placeholder="abc@gmail.com"
+              autocomplete="username"
+              :disabled="loading || forgotStep === 2"
+              @keyup.enter="doForgot"
+            />
+          </div>
+
+          <template v-if="forgotStep === 2">
+            <div class="field">
+              <label>{{ ui.t.auth.otpLabel }}</label>
+              <input v-model.trim="forgotForm.otp" type="text" inputmode="numeric" maxlength="6"
+                placeholder="••••••" autocomplete="one-time-code" :disabled="loading" />
+            </div>
+            <div class="field-row" style="margin-top: 0">
+              <div class="field">
+                <label>{{ ui.t.auth.newPassword }}</label>
+                <input v-model="forgotForm.newPassword" type="password" autocomplete="new-password" :disabled="loading" />
+              </div>
+              <div class="field">
+                <label>{{ ui.t.auth.confirmPassword }}</label>
+                <input v-model="forgotForm.confirm" type="password" autocomplete="new-password" :disabled="loading"
+                  @keyup.enter="doReset" />
+              </div>
+            </div>
+          </template>
+
+          <button v-if="forgotStep === 1" class="btn-submit" :disabled="loading" @click="doForgot">
+            <span v-if="loading" class="spinner"></span>
+            <span>{{ loading ? ui.t.auth.sending : ui.t.auth.sendOtp }}</span>
+          </button>
+          <button v-else class="btn-submit" :disabled="loading" @click="doReset">
+            <span v-if="loading" class="spinner"></span>
+            <span>{{ loading ? ui.t.auth.resetting : ui.t.auth.resetBtn }}</span>
+          </button>
+
+          <div class="forgot-row">
+            <a v-if="forgotStep === 2" href="#" class="forgot-link" @click.prevent="resendOtp">{{ ui.t.auth.resendOtp }}</a>
+            <a href="#" class="forgot-link" @click.prevent="switchTab('login')">{{ ui.t.auth.backToLogin }}</a>
           </div>
         </div>
 
@@ -150,6 +209,7 @@
 import { ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
+import * as authApi from '@/domains/pam/auth'
 import { useUiStore } from '@/store/modules/ui'
 
 const router = useRouter()
@@ -164,6 +224,11 @@ const success = ref('')
 
 const loginForm = ref({ identifier: '', password: '' })
 const regForm   = ref({ fullName: '', phone: '', email: '', password: '', confirm: '' })
+
+// Quên mật khẩu
+const forgotStep = ref(1)
+const devOtp     = ref('')
+const forgotForm = ref({ identifier: '', otp: '', newPassword: '', confirm: '' })
 
 // Chuyển tab từ query param (?tab=register)
 onMounted(() => {
@@ -182,6 +247,69 @@ function switchTab(newTab) {
   tab.value     = newTab
   error.value   = ''
   success.value = ''
+}
+
+function openForgot() {
+  forgotForm.value = { identifier: loginForm.value.identifier, otp: '', newPassword: '', confirm: '' }
+  forgotStep.value = 1
+  devOtp.value = ''
+  switchTab('forgot')
+}
+
+async function requestOtp() {
+  const res = await authApi.forgotPassword({ identifier: forgotForm.value.identifier })
+  success.value = res.data.message
+  // Chỉ có khi backend bật pam.otp.expose-in-response (dev, chưa có kênh gửi SMS/email)
+  devOtp.value = res.data.otp || ''
+  forgotStep.value = 2
+}
+
+async function doForgot() {
+  error.value = ''
+  success.value = ''
+  if (!forgotForm.value.identifier) { error.value = ui.t.auth.noIdentifier; return }
+  loading.value = true
+  try {
+    await requestOtp()
+  } catch (e) {
+    error.value = e.response?.data?.error || ui.t.auth.forgotFailed
+  } finally {
+    loading.value = false
+  }
+}
+
+async function resendOtp() {
+  error.value = ''
+  success.value = ''
+  loading.value = true
+  try {
+    await requestOtp()
+  } catch (e) {
+    error.value = e.response?.data?.error || ui.t.auth.forgotFailed
+  } finally {
+    loading.value = false
+  }
+}
+
+async function doReset() {
+  error.value = ''
+  success.value = ''
+  const { identifier, otp, newPassword, confirm } = forgotForm.value
+  if (!otp)                  { error.value = ui.t.auth.noOtp; return }
+  if (newPassword.length < 6) { error.value = ui.t.auth.shortPassword; return }
+  if (newPassword !== confirm) { error.value = ui.t.auth.passwordMismatch; return }
+
+  loading.value = true
+  try {
+    await authApi.resetPassword({ identifier, otp, newPassword })
+    loginForm.value = { identifier, password: '' }
+    switchTab('login')
+    success.value = ui.t.auth.resetSuccess
+  } catch (e) {
+    error.value = e.response?.data?.error || ui.t.auth.resetFailed
+  } finally {
+    loading.value = false
+  }
 }
 
 watch(tab, () => {
@@ -233,14 +361,11 @@ async function doRegister() {
 
   loading.value = true
   try {
+    // Backend đặt cookie phiên ngay khi đăng ký → vào thẳng trang chủ, không bắt đăng nhập lại
     await auth.register(fullName, phone || null, email || null, password)
-    success.value = ui.locale === 'vi' ? '✅ Tạo tài khoản thành công! Chuyển sang đăng nhập...' : '✅ Account created! Switching to login...'
-    setTimeout(() => {
-      loginForm.value.identifier = phone || email
-      regForm.value = { fullName: '', phone: '', email: '', password: '', confirm: '' }
-      switchTab('login')
-      success.value = ui.locale === 'vi' ? '✅ Tài khoản đã tạo. Vui lòng đăng nhập.' : '✅ Account created. Please log in.'
-    }, 1200)
+    success.value = ui.locale === 'vi' ? '✅ Tạo tài khoản thành công!' : '✅ Account created!'
+    regForm.value = { fullName: '', phone: '', email: '', password: '', confirm: '' }
+    setTimeout(redirectAfterLogin, 700)
   } catch (e) {
     error.value = e.response?.data?.error || (ui.locale === 'vi' ? 'Đăng ký thất bại. Vui lòng thử lại.' : 'Registration failed. Please try again.')
   } finally {
@@ -433,6 +558,11 @@ async function doRegister() {
 }
 .alert-error   { background: #fdf0ef; color: #c0392b; border: 1px solid #f5c6c2; }
 .alert-success { background: #edf7f1; color: #2d7a4f; border: 1px solid #b8dfc8; }
+
+/* QUÊN MẬT KHẨU */
+.forgot-row { display: flex; justify-content: space-between; margin-top: 1rem; }
+.forgot-link { font-size: 0.82rem; color: var(--accent); text-decoration: none; }
+.forgot-link:hover { text-decoration: underline; }
 
 /* HINT */
 .hint {

@@ -9,3 +9,15 @@ export const MAX_SEATS_PER_BOOKING = 5
 
 /** BR-04: tỉ lệ hoàn tiền khi hủy vé đã thanh toán */
 export const REFUND_RATE = 0.9
+
+/** BR-07: số vé CONFIRMED để lên VIP (PYC-01: 100 vé) */
+export const VIP_TICKET_THRESHOLD = 100
+
+/** BR-07: tổng nạp tích lũy để lên VIP (VNĐ) */
+export const VIP_TOPUP_THRESHOLD = 10_000_000
+
+/** BR-20: độ dài tối đa lý do khiếu nại */
+export const COMPLAINT_REASON_MAX = 1000
+
+/** BR-20: dung lượng ảnh khiếu nại tối đa (2 MB) */
+export const COMPLAINT_IMAGE_MAX_BYTES = 2 * 1024 * 1024

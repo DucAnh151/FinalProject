@@ -1,0 +1,102 @@
+/* Style dùng chung cho các tab admin (bảng, badge, ô tìm kiếm, chip lọc, nút thao tác).
+   Mọi selector nằm dưới .adm-tab nên không rò sang trang khác; root mỗi tab gắn class "adm-tab". */
+.adm-tab .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.adm-tab .section-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.4rem; letter-spacing: 1px; }
+.adm-tab .section-sub { font-size: 0.8rem; color: var(--muted); }
+.adm-tab .filter-bar select { border: 1.5px solid var(--line); border-radius: 7px; padding: 0.5rem 0.85rem; font-size: 0.85rem; color: var(--text); background: var(--input-bg); outline: none; cursor: pointer; }
+.adm-tab .table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.adm-tab table { width: 100%; border-collapse: collapse; }
+.adm-tab thead { background: #0d0d0d; }
+.adm-tab thead th { padding: 0.75rem 1rem; text-align: left; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: #888; }
+.adm-tab tbody tr { border-bottom: 1px solid var(--line); transition: background 0.1s; }
+.adm-tab tbody tr:last-child { border-bottom: none; }
+.adm-tab tbody tr:hover { background: rgba(255,255,255,0.02); }
+.adm-tab tbody td { padding: 0.8rem 1rem; font-size: 0.875rem; }
+.adm-tab .mono { font-family: var(--font-mono, monospace); font-size: 0.8rem; color: var(--muted); }
+.adm-tab .loading { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85rem; }
+.adm-tab .driver-select {
+  font-size: 0.78rem; border: 1px solid var(--line); border-radius: 6px;
+  padding: 0.25rem 0.5rem; background: var(--input-bg); color: var(--text); cursor: pointer;
+}
+.adm-tab .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
+.adm-tab .badge-open { background: rgba(45,122,79,0.15);   color: #2d7a4f; }
+.adm-tab .badge-pending { background: rgba(240,165,0,0.15);   color: #f0a500; }
+.adm-tab .badge-confirmed { background: rgba(13,110,253,0.15);  color: #0d6efd; }
+.adm-tab .badge-cancelled { background: rgba(192,57,43,0.15);   color: #c0392b; }
+.adm-tab .badge-completed { background: var(--tag-bg);          color: var(--muted); }
+.adm-tab .badge-closed { background: rgba(100,100,100,0.15); color: #888; }
+.adm-tab .badge-role-customer { background: rgba(26,111,168,0.15);  color: #1a6fa8; }
+.adm-tab .badge-role-driver { background: rgba(138,98,0,0.15);    color: #8a6200; }
+.adm-tab .badge-role-admin { background: rgba(168,32,32,0.15);   color: #a82020; }
+.adm-tab .badge-gw-vnpay { background: rgba(26,86,219,0.15);   color: #1a56db; }
+.adm-tab .badge-gw-momo { background: rgba(168,32,138,0.15);  color: #a8208a; }
+.adm-tab .badge-gw-card { background: rgba(26,138,26,0.15);   color: #1a8a1a; }
+.adm-tab .badge-gw-wallet { background: rgba(133,100,4,0.15);   color: #856404; }
+.adm-tab .badge-gw-cash { background: rgba(26,111,168,0.15);  color: #1a6fa8; }
+.adm-tab .badge-pay-success { background: rgba(45,122,79,0.15);  color: #2d7a4f; }
+.adm-tab .badge-pay-pending { background: rgba(240,165,0,0.15);  color: #f0a500; }
+.adm-tab .badge-pay-failed { background: rgba(192,57,43,0.15);  color: #c0392b; }
+.adm-tab .badge-pay-refunded { background: var(--tag-bg);         color: var(--muted); }
+.adm-tab .op-tag {
+  font-size: 0.72rem; font-weight: 600; padding: 0.18rem 0.55rem;
+  border-radius: 20px; background: rgba(138,98,0,0.12); color: #8a6200;
+}
+.adm-tab .action-btns { display: flex; gap: 0.35rem; align-items: center; }
+.adm-tab .act-btn {
+  background: none; border: 1.5px solid var(--line); border-radius: 6px;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.85rem; cursor: pointer; transition: all 0.15s; flex-shrink: 0;
+}
+.adm-tab .act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.adm-tab .act-edit:hover { border-color: #3b82f6; background: rgba(59,130,246,0.08); }
+.adm-tab .act-close:hover { border-color: #f0a500; background: rgba(240,165,0,0.08); }
+.adm-tab .act-open:hover { border-color: #2d7a4f; background: rgba(45,122,79,0.08); }
+.adm-tab .act-delete:hover { border-color: #c0392b; background: rgba(192,57,43,0.08); }
+.adm-tab .btn-add-trip {
+  background: var(--accent); color: #fff; border: none; border-radius: 8px;
+  padding: 0.5rem 1.1rem; font-size: 0.85rem; font-weight: 700;
+  cursor: pointer; font-family: inherit; letter-spacing: 0.3px;
+  transition: all 0.15s; display: flex; align-items: center; gap: 0.4rem;
+}
+.adm-tab .btn-add-trip:hover {
+  background: var(--accent-hover, #c94d24);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(232,93,47,0.35);
+}
+.adm-tab .search-row { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.adm-tab .search-input {
+  flex: 1; max-width: 420px; border: 1.5px solid var(--line); border-radius: 7px;
+  padding: 0.5rem 0.85rem; font-size: 0.85rem; color: var(--text);
+  background: var(--input-bg); outline: none; font-family: inherit;
+}
+.adm-tab .search-input:focus { border-color: var(--accent); }
+.adm-tab .btn-search {
+  border: 1.5px solid var(--line); border-radius: 7px; background: var(--panel);
+  color: var(--text); padding: 0.5rem 0.9rem; font-size: 0.85rem; cursor: pointer; font-family: inherit;
+}
+.adm-tab .btn-search:hover { border-color: var(--accent); color: var(--accent); }
+.adm-tab .trip-filter-row {
+  display: flex; flex-direction: column; gap: 0.75rem;
+  background: var(--panel); border: 1.5px solid var(--line);
+  border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem;
+}
+.adm-tab .filter-group-inline { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.adm-tab .filter-label-inline { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); min-width: 72px; flex-shrink: 0; }
+.adm-tab .filter-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.adm-tab .chip {
+  background: var(--tag-bg); border: 1.5px solid var(--line); color: var(--muted);
+  border-radius: 20px; padding: 0.25rem 0.85rem; font-size: 0.78rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; white-space: nowrap;
+}
+.adm-tab .chip:hover { border-color: var(--accent); color: var(--accent); }
+.adm-tab .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.adm-tab .filter-result { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.adm-tab .result-count { font-size: 0.82rem; color: var(--muted); }
+.adm-tab .result-count strong { color: var(--text); font-size: 1rem; }
+.adm-tab .btn-reset-filter {
+  background: none; border: 1px solid var(--line); color: var(--muted);
+  border-radius: 20px; padding: 0.2rem 0.75rem; font-size: 0.75rem;
+  cursor: pointer; transition: all 0.15s;
+}
+.adm-tab .btn-reset-filter:hover { border-color: #c0392b; color: #c0392b; }

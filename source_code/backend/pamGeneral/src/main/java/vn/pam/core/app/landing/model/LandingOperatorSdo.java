@@ -7,5 +7,5 @@ public record LandingOperatorSdo(
         String logoUrl,
         String bannerUrl,
         String description,
-        double rating) {
+        Double rating) {
 }

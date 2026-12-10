@@ -8,6 +8,7 @@ import vn.pam.core.app.fleet.repo.OperatorRepo;
 import vn.pam.core.app.landing.model.*;
 import vn.pam.core.app.landing.repo.BannerRepo;
 import vn.pam.core.app.landing.repo.PopularRouteRepo;
+import vn.pam.core.app.review.repo.ReviewRepo;
 import vn.pam.core.app.route.entity.Route;
 import vn.pam.core.app.trip.repo.TripRepo;
 import vn.pam.core.app.user.repo.UserRepo;
@@ -18,14 +19,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LandingServiceImpl implements LandingService {
 
-    /** Điểm hiển thị khi nhà xe chưa có rating / điểm trung bình toàn hệ thống trên trang chủ. */
-    private static final double DEFAULT_RATING = 4.8;
-
     private final PopularRouteRepo popularRouteRepo;
     private final OperatorRepo operatorRepo;
     private final BannerRepo bannerRepo;
     private final TripRepo tripRepo;
     private final UserRepo userRepo;
+    private final ReviewRepo reviewRepo;
 
     @Override
     @Transactional(readOnly = true)
@@ -58,7 +57,7 @@ public class LandingServiceImpl implements LandingService {
                         o.getLogoUrl(),
                         o.getBannerUrl(),
                         o.getDescription(),
-                        o.getRating() != null ? o.getRating().doubleValue() : DEFAULT_RATING))
+                        o.getRating() != null ? o.getRating().doubleValue() : null))
                 .toList();
     }
 
@@ -83,6 +82,11 @@ public class LandingServiceImpl implements LandingService {
                 tripRepo.count(),
                 operatorRepo.countByIsActiveTrue(),
                 userRepo.countByRole(AppStatus.Role.CUSTOMER),
-                DEFAULT_RATING);
+                roundOneDecimal(reviewRepo.averageAll()));
+    }
+
+    /** Chưa có đánh giá nào → null (giao diện hiện "Chưa có đánh giá", không dùng số giả). */
+    private static Double roundOneDecimal(Double value) {
+        return value == null ? null : Math.round(value * 10) / 10.0;
     }
 }

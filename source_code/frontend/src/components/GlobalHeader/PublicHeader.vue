@@ -10,6 +10,7 @@
       <a href="#operators">{{ t.operators }}</a>
       <a href="#offers">{{ t.offers }}</a>
       <a href="#support">{{ t.support }}</a>
+      <RouterLink to="/quy-dinh">{{ t.policies }}</RouterLink>
     </nav>
 
     <div class="actions">
@@ -42,6 +43,7 @@ const copy = {
     operators: 'Nhà xe',
     offers: 'Ưu đãi',
     support: 'Hỗ trợ',
+    policies: 'Quy định',
     theme: 'Đổi giao diện',
     login: 'Đăng nhập',
     register: 'Đăng ký',
@@ -51,6 +53,7 @@ const copy = {
     operators: 'Operators',
     offers: 'Offers',
     support: 'Support',
+    policies: 'Policies',
     theme: 'Toggle theme',
     login: 'Login',
     register: 'Register',

@@ -2,12 +2,15 @@ package vn.pam.core.app.admin.service;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
 import vn.pam.common.exception.BusinessException;
+import vn.pam.common.model.PageSdo;
 import vn.pam.common.model.PatchBody;
 import vn.pam.common.util.DateUtil;
+import vn.pam.common.util.PageUtil;
 import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.AdminTripSdi;
 import vn.pam.core.app.admin.model.AdminTripSdo;
@@ -19,7 +22,6 @@ import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.repo.UserRepo;
 
 import java.time.Instant;
-import java.util.List;
 
 import static vn.pam.common.util.TextUtil.isBlank;
 
@@ -39,8 +41,11 @@ public class AdminTripServiceImpl implements AdminTripService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AdminTripSdo> list() {
-        return tripRepo.findTop100ByOrderByDepartureTimeDesc().stream().map(adminMapper::toTrip).toList();
+    public PageSdo<AdminTripSdo> list(Integer page, Integer size, String q, String status) {
+        int p = PageUtil.page(page);
+        int s = PageUtil.size(size);
+        Page<Trip> result = tripRepo.searchForAdmin(PageUtil.orEmpty(status), PageUtil.likePattern(q), PageUtil.of(p, s));
+        return PageSdo.of(result, result.map(adminMapper::toTrip).getContent(), p, s);
     }
 
     @Override

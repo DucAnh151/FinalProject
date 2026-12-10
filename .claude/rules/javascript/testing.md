@@ -34,7 +34,7 @@ Alias `@` cần khai báo cho Vitest (dùng chung `vite.config.js` là đủ n�
 
 Ưu tiên viết test cho, theo thứ tự giá trị:
 1. **Hàm thuần** — ước tính hoàn tiền theo `REFUND_RATE`, format tiền/ngày, giới hạn ghế `MAX_SEATS_PER_BOOKING`.
-2. **Store** — `useAuthStore.setUser` giữ `token`; `useBookingStore` lưu/khôi phục `localStorage`.
+2. **Store** — `useAuthStore.setUser`/`restore` (user trong bộ nhớ, không token); `useBookingStore` lưu/khôi phục `localStorage`.
 3. **Router guard** — `routerGuards.js` với `requiresAuth` / `role` / `disallowRoles` (BR-13).
 4. **View có timer/polling** — `SeatMapView`, `BookingView`: kiểm cleanup khi unmount.
 

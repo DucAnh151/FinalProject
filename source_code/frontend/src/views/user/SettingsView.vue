@@ -203,29 +203,36 @@ import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
 import * as authApi from '@/domains/pam/auth'
 import * as paymentApi from '@/domains/pam/payment'
 import * as walletApi from '@/domains/pam/wallet'
+import * as fileApi from '@/domains/pam/file'
+import { resolveImageUrl } from '@/utils/imageUrl'
 
 const auth = useAuthStore()
 const ui   = useUiStore()
 
 // ── Avatar ────────────────────────────────────────────────────────────────────
-const pendingAvatar  = ref(null)   // base64 chờ lưu
+const pendingAvatar  = ref(null)   // đường dẫn /uploads/... chờ lưu
 const savingAvatar   = ref(false)
 const avatarMsg      = ref('')
 const avatarOk       = ref(false)
 
 const avatarPreview = computed(() => {
-  if (pendingAvatar.value) return pendingAvatar.value
-  if (auth.user?.avatarUrl) return auth.user.avatarUrl
+  if (pendingAvatar.value) return resolveImageUrl(pendingAvatar.value)
+  if (auth.user?.avatarUrl) return resolveImageUrl(auth.user.avatarUrl)
   const initial = (auth.user?.fullName || auth.user?.email || 'U')[0].toUpperCase()
   return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="16" fill="%23e85d2f"/><text x="50%" y="56%" text-anchor="middle" font-family="Arial" font-size="36" font-weight="bold" fill="white">${initial}</text></svg>`
 })
 
-function onAvatarChange(event) {
+async function onAvatarChange(event) {
   const file = event.target.files?.[0]
   if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => { pendingAvatar.value = reader.result }
-  reader.readAsDataURL(file)
+  avatarMsg.value = ''
+  try {
+    const res = await fileApi.uploadImage(file)
+    pendingAvatar.value = res.data.url
+  } catch (e) {
+    avatarMsg.value = e.response?.data?.error || 'Lỗi khi tải ảnh lên'
+    avatarOk.value  = false
+  }
 }
 
 async function saveAvatar() {

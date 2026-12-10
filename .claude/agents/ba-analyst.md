@@ -11,9 +11,9 @@ Nhiệm vụ: nhận **1 task** (ví dụ "thêm luồng đổi vé", "BR-19 ho�
 
 ## Nguồn đầu vào (luôn đọc trước)
 
-1. **[tai_lieu/00_dau_vao/BRD.md](../../tai_lieu/00_dau_vao/BRD.md)** — nguồn chuẩn nghiệp vụ. §5 là bảng **Business Rules BR-01 → BR-18**: mọi rule bạn viết phải trích được từ đây.
+1. **[tai_lieu/00_dau_vao/BRD.md](../../tai_lieu/00_dau_vao/BRD.md)** — nguồn chuẩn nghiệp vụ. §5 là bảng **Business Rules BR-01 → BR-21**: mọi rule bạn viết phải trích được từ đây.
 2. **[tai_lieu/00_dau_vao/SRS.md](../../tai_lieu/00_dau_vao/SRS.md)** — đặc tả chức năng chi tiết, luồng, trạng thái, màn hình.
-3. **[tai_lieu/00_dau_vao/TONG_QUAN_DU_LIEU.md](../../tai_lieu/00_dau_vao/TONG_QUAN_DU_LIEU.md)** — mô tả 21 bảng và quan hệ.
+3. **[tai_lieu/00_dau_vao/TONG_QUAN_DU_LIEU.md](../../tai_lieu/00_dau_vao/TONG_QUAN_DU_LIEU.md)** — mô tả bảng và quan hệ (gốc 21 bảng; PYC-01 thêm `otp_codes`, `trip_schedules`, `complaints`, `policies` — xem §10 của file đó và `TKCSDL.md`).
 4. **[tai_lieu/04_thiet_ke/TKCSDL.md](../../tai_lieu/04_thiet_ke/TKCSDL.md)** + `source_code/sql/DDL/*.sql` + entity `source_code/backend/pamGeneral/src/main/java/vn/pam/core/app/*/entity/` — schema thật. Tên bảng/cột trong System Design phải khớp, không được bịa.
 5. **[tai_lieu/04_thiet_ke/TKCT.md](../../tai_lieu/04_thiet_ke/TKCT.md)** — 60 endpoint hiện có + bảng phân quyền `SecurityConfig`.
 6. **[tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md](../../tai_lieu/02_giai_phap/GIAI_PHAP_THIET_KE.md)** §5 (hành vi đã cố ý đổi so với bản Express) và **[PHU_LUC_NGHIEP_VU.md](../../tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md)** (BR → vị trí code).
@@ -54,8 +54,8 @@ Ví dụ: `tai_lieu/04_thiet_ke/tasks/Task-10-doi-ve/system-design.md`, `tai_lie
 - **Concurrency**: chống double booking bằng upsert có điều kiện `TripSeatStatusRepo.tryLockSeat` + unique `(trip_id, seat_id)` → 409 (BR-03); số dư ví khoá dòng user (BR-09). Nêu rõ ở mục thiết kế, đừng để Dev tự đoán.
 - **Trạng thái** (đúng `AppStatus.java` / `KIEN_TRUC_CSDL.md` §3): booking `PENDING`/`CONFIRMED`/`CANCELLED`/`COMPLETED`; trip `OPEN`/`CLOSED`/`COMPLETED`; seat `AVAILABLE`/`LOCKED`/`CONFIRMED`; payment `PENDING`/`SUCCESS`/`FAILED`; ticket `ISSUED`/`USED`/`CANCELLED`. "CASH_PENDING" **không** phải giá trị cột: là booking `PENDING` + `payment_method = 'CASH'`.
 - **Phân quyền**: 3 role `CUSTOMER`/`DRIVER`/`ADMIN`, JWT thật. Nêu rõ role nào được gọi endpoint nào (tầng `SecurityConfig`) và rule nào kiểm trong service (BR-10, BR-13, BR-14, BR-17). API nhận `userId` → phải khớp người trong token (`CurrentUser.assertSelf`).
-- **Mã lỗi**: 400 dữ liệu sai / sai PIN-OTP-mật khẩu (không 401) · 401 thiếu/sai token · 403 sai quyền · 404 · 409 trùng/ghế đã bị giữ.
-- **Rủi ro bảo mật còn mở** (ghi vào mục Rủi ro nếu task đụng): không rate limit cho login/OTP/PIN, OTP lưu plaintext, token ở `sessionStorage`.
+- **Mã lỗi**: 400 dữ liệu sai / sai PIN-OTP-mật khẩu (không 401) · 401 thiếu/sai cookie phiên · 403 sai quyền · 404 · 409 trùng/ghế đã bị giữ · 429 đang khoá tạm / xin OTP quá sớm.
+- **Rủi ro bảo mật còn mở** (ghi vào mục Rủi ro nếu task đụng): chưa giới hạn theo IP / spam endpoint (đã có khoá 15 phút theo tài khoản — BR-19), `OTP_EXPOSE_IN_RESPONSE=true` ở dev (chưa có kênh gửi OTP), cookie phiên `Secure`/`SameSite=Strict` cần lưu ý khi deploy.
 - **Giờ VN**: mọi mốc thời gian trong đặc tả ghi rõ theo giờ VN (`Asia/Ho_Chi_Minh`).
 - **Tiền**: số nguyên VNĐ; nêu rõ thứ tự và cách làm tròn (BR-08 giá VIP 80% `HALF_UP`; BR-04 hoàn 90% làm tròn xuống) để Dev không tính sai.
 

@@ -1,9 +1,12 @@
 import { defineStore } from 'pinia'
 import * as authApi from '@/domains/pam/auth'
+import { useBookingStore } from '@/store/modules/booking'
 
+// L-10: phiên nằm trong cookie HttpOnly do backend quản lý; store chỉ giữ thông tin user trong bộ nhớ.
+// Mở/tải lại trang → restore() hỏi /auth/me để biết còn đăng nhập không.
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(sessionStorage.getItem('pam_user') || 'null'),
+    user: null,
   }),
 
   getters: {
@@ -14,14 +17,26 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
+    async restore() {
+      try {
+        const res = await authApi.getMe()
+        this.setUser(res.data)
+      } catch {
+        // 401 = chưa đăng nhập / phiên hết hạn → chế độ khách
+        this.user = null
+      }
+    },
+
     async login(identifier, password) {
       const res = await authApi.login({ identifier, password })
       this.setUser(res.data.user)
       return res.data
     },
 
+    // Đăng ký xong backend đã đặt cookie phiên → coi như đã đăng nhập
     async register(fullName, phone, email, password) {
       const res = await authApi.register({ fullName, phone, email, password })
+      this.setUser(res.data.user)
       return res.data
     },
 
@@ -52,15 +67,19 @@ export const useAuthStore = defineStore('auth', {
       return res.data;
     },
 
-    // Các API hồ sơ/ví không trả token → giữ lại JWT đang có của phiên
     setUser(user) {
-      this.user = { ...user, token: user?.token ?? this.user?.token }
-      sessionStorage.setItem('pam_user', JSON.stringify(this.user))
+      this.user = user ? { ...user } : null
     },
 
-    logout() {
-      this.user = null
-      sessionStorage.removeItem('pam_user')
+    // Backend tăng token_version + xoá cookie → mọi phiên của user mất hiệu lực
+    async logout() {
+      try {
+        await authApi.logout()
+      } finally {
+        this.user = null
+        // Xoá luồng đặt vé đang dở (localStorage['pam_booking']) để không rò sang tài khoản khác
+        useBookingStore().clear()
+      }
     }
   }
 })

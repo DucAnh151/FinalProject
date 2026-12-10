@@ -24,6 +24,11 @@ function clearStorage() {
 }
 
 const defaultState = () => ({
+  // Step 0 — tìm chuyến (LandingView → SearchView)
+  searchForm:    null,       // { originId, destinationId, departureDate }
+  searchResults: null,       // response của GET /trips/search ({ trips: [...] })
+  provinces:     [],         // danh sách tỉnh/thành để hiện tên tuyến
+
   // Step 1 — trip selected from SearchView
   selectedTrip: null,        // full trip object from API
 
@@ -62,6 +67,18 @@ export const useBookingStore = defineStore('booking', {
   },
 
   actions: {
+    // ── Step 0: kết quả tìm chuyến từ LandingView ──
+    setSearch({ form, results }) {
+      this.searchForm    = form
+      this.searchResults = results
+      this._persist()
+    },
+
+    setProvinces(provinces) {
+      this.provinces = provinces
+      this._persist()
+    },
+
     // ── Step 1: user picked a trip in SearchView ──
     setSelectedTrip(trip) {
       this.selectedTrip = trip
@@ -95,6 +112,19 @@ export const useBookingStore = defineStore('booking', {
       this._persist()
     },
 
+    // ── Thanh toán lại một đơn PENDING từ "Vé của tôi" (không qua chọn ghế/hành khách) ──
+    setPaymentTarget({ bookingId, trip, seats, totalPrice }) {
+      this.bookingId     = bookingId
+      this.expiresAt     = null
+      this.selectedTrip  = trip
+      this.seats         = seats
+      this.totalPrice    = totalPrice || 0
+      this.passengers    = []
+      this.pickupStopId  = null
+      this.dropoffStopId = null
+      this._persist()
+    },
+
     // ── Clear everything after payment completes or on manual reset ──
     clear() {
       Object.assign(this, defaultState())
@@ -104,6 +134,9 @@ export const useBookingStore = defineStore('booking', {
     // ── Internal: write current state to localStorage ──
     _persist() {
       saveToStorage({
+        searchForm:    this.searchForm,
+        searchResults: this.searchResults,
+        provinces:     this.provinces,
         selectedTrip:  this.selectedTrip,
         bookingId:     this.bookingId,
         expiresAt:     this.expiresAt,

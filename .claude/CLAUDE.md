@@ -11,17 +11,18 @@ Website đặt vé xe khách trực tuyến: tìm chuyến → chọn ghế (sơ
   - `pamApp` (ứng dụng chạy): `vn.pam.web.controller(.admin)`, `vn.pam.scheduler`, `vn.pam.config.GlobalExceptionHandler`, `application.yml`.
   - Đặt tên: `XxxRepo` (JpaRepository), `XxxRepoCustom/Impl` (native query), `XxxSdi`/`XxxSdo` (record input/output), `XxxService` + `XxxServiceImpl`, mapper `@Component` viết tay.
   - Lỗi: `BusinessException(HttpStatus, msg)` → `GlobalExceptionHandler` → `{ "error": "..." }`. Hằng số BR: `common/constant/BusinessRule.java`; trạng thái: `AppStatus.java`.
-  - Scheduler: `SeatUnlockerScheduler` (60 giây — BR-01), `TripCloserScheduler` (5 phút — BR-06).
-  - Bảo mật: `JwtAuthenticationFilter` + `SecurityConfig` (quy tắc theo role) + `CurrentUser.assertSelf/assertSelfOrAdmin` (chống IDOR).
+  - Scheduler: `SeatUnlockerScheduler` (60 giây — BR-01), `TripCloserScheduler` (5 phút — BR-06), `TripGeneratorScheduler` (khi khởi động + 00:05 VN — BR-21). `ImageMigrator` chạy 1 lần khi khởi động (chuyển ảnh base64 cũ thành file).
+  - Bảo mật: `JwtAuthenticationFilter` (đọc JWT từ **cookie HttpOnly `pam_token`**, kiểm `token_version`) + `SecurityConfig` (quy tắc theo role) + `CurrentUser.assertSelf/assertSelfOrAdmin` (chống IDOR) + `AttemptLimiter` (khoá 15 phút sau 5 lần sai — BR-19) + `OtpService` (OTP bcrypt-hash ở `otp_codes` — BR-12).
+  - Ảnh: `POST /api/files/images` lưu file vào `UPLOAD_DIR` (mặc định `./uploads`), phục vụ `/uploads/**`; cột ảnh trong DB chỉ giữ đường dẫn.
   - `ddl-auto: none`, `open-in-view: false`. `.env` ở `source_code/backend/.env` (mẫu `.env.example`). Swagger: `http://localhost:3001/swagger-ui.html`.
 - **Frontend:** [source_code/frontend](../source_code/frontend) — **Vue 3.5 + Vite 8 + Pinia 3**, **JavaScript thuần (KHÔNG TypeScript)**, Composition API, **không** UI framework.
-  - `src/views/{home,user,booking,admin,driver}/`, `components/GlobalHeader|GlobalFooter/`.
+  - `src/views/{home,user,booking,admin,driver}/` (admin tách tab ở `views/admin/tabs/*.vue`), `components/` (`GlobalHeader|GlobalFooter` + dùng chung: `Pager`, `TicketQr`, `NotificationBell`, `ComplaintForm`, `BaseModal`).
   - Gọi API: `services/app/<domain>.js` → re-export ở `domains/pam/<domain>/index.js`; view import `import * as bookingApi from '@/domains/pam/booking'`.
-  - axios instance duy nhất: `utils/http/axios.js` (baseURL `VITE_API_BASE_URL`, gắn `Bearer`, 401 → `/login`).
+  - axios instance duy nhất: `utils/http/axios.js` (baseURL `VITE_API_BASE_URL`, `withCredentials: true` gửi cookie phiên, 401 → `/login`).
   - Store: `store/modules/{auth,booking,ui}.js`. Router: `router/index.js` + `router/routerGuards.js`.
   - `constants/businessRules.js` (khớp `BusinessRule.java`), `locales/{vi,en}.js`, `style/global.css`. Alias `@` → `src/` **đã cấu hình**.
   - `.env`: `source_code/frontend/.env` (`VITE_API_BASE_URL=http://localhost:3001/api`).
-- **Database:** MariaDB ≥ 10.6 (InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`) `pam_travel`, cổng 3306, 21 bảng. Driver `org.mariadb.jdbc:mariadb-java-client` (JDBC `jdbc:mariadb://...`). Đã chuyển từ PostgreSQL ngày 2026-12-09 (QĐ-11). Script: [source_code/sql](../source_code/sql/README.md) — `DDL/`, `DML/`, `views/`, `congthuctinhtoan/`. Không còn Prisma.
+- **Database:** MariaDB ≥ 10.6 (InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`) `pam_travel`, cổng 3306, 25 bảng (21 gốc + `otp_codes`, `trip_schedules`, `complaints`, `policies` — DDL 05→07). Driver `org.mariadb.jdbc:mariadb-java-client` (JDBC `jdbc:mariadb://...`). Đã chuyển từ PostgreSQL ngày 2026-12-09 (QĐ-11). Script: [source_code/sql](../source_code/sql/README.md) — `DDL/`, `DML/`, `views/`, `congthuctinhtoan/`. Không còn Prisma.
 - **Tài liệu (nguồn chuẩn):** [tai_lieu/](../tai_lieu/README.md)
   - Nghiệp vụ: `tai_lieu/00_dau_vao/{BRD,SRS,TONG_QUAN_DU_LIEU}.md`.
   - Kiến trúc: `tai_lieu/00_dau_vao/kien_truc/{KIEN_TRUC_BACKEND,KIEN_TRUC_FRONTEND,KIEN_TRUC_CSDL}.md`.
@@ -55,15 +56,15 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.11"
 
 (Lỗi đã biết ghi ở `tai_lieu/05_kiem_thu/NHAT_KY_LOI.md`.) Lỗ hổng "backend không verify token / IDOR" của bản Express **đã được sửa** — đừng mô tả lại như nợ hiện hành.
 
-1. **Không có rate limiting** cho đăng nhập / OTP / PIN (L-08) → brute-force được. Nêu khi sửa luồng auth/thanh toán.
-2. **OTP lưu plaintext** trong `notifications.content` (JSON) (L-09). `OTP_EXPOSE_IN_RESPONSE` mặc định `true` (dev) — production phải `false`.
-3. **Phiên + JWT ở `sessionStorage`** (`pam_user`) (L-10) → XSS đọc được token.
-4. **Ảnh QR vé lấy từ `api.qrserver.com`** (L-05, CH-06) → mã vé gửi ra bên thứ ba; repo đã có `qrcode`.
+1. **Rate limiting còn thiếu một phần (L-08):** đã khoá 15 phút sau 5 lần sai mật khẩu/PIN (BR-19) và huỷ OTP sau 5 lần sai (BR-12), nhưng **chưa giới hạn theo IP** và chưa chặn spam endpoint. Nêu khi sửa luồng auth/thanh toán. Khoá 15 phút có thể bị lợi dụng làm phiền người khác (chấp nhận, PYC-01 §7).
+2. **`OTP_EXPOSE_IN_RESPONSE` mặc định `true`** trong `application.yml` (L-12, dev) — production phải `false`, nhưng khi đó chưa có kênh gửi OTP (SMS/email để sau, D-1) nên thanh toán ví / nạp ví / quên mật khẩu chưa dùng được. (OTP đã lưu hash ở `otp_codes` — L-09 đã sửa.)
+3. **Phiên là cookie HttpOnly `pam_token`** (L-10 đã sửa): frontend không còn token trong storage. Dev qua `http` không phải `localhost` → `COOKIE_SECURE=false`. Cookie `SameSite=Strict` nên frontend/backend phải cùng host. Đừng thêm lại token vào `sessionStorage`/`localStorage` hay header `Authorization`.
+4. **QR vé sinh tại trình duyệt** bằng `qrcode` (`components/TicketQr`) — L-05 đã sửa; đừng thêm lại dịch vụ QR ngoài.
 5. **Chưa có test tự động, chưa có lint** (Java: chưa có `src/test`). Build/compile sạch **không phải** "đã test" — nói rõ là review tĩnh + compile.
-6. **BR-07 lệch BRD:** `LoyaltyServiceImpl.evaluateByTrips` còn xét `total_trips ≥ 10` (L-06, câu hỏi mở CH-05). Đừng tự "sửa" khi chưa có quyết định.
-7. **SeatMapView** gửi `pickupStopId`/`dropoffStopId` mặc định `1`/`2` khi tuyến không có điểm dừng → backend trả 400 (L-07).
+6. **BR-07 (đã chốt, D-3):** VIP = nạp ≥ 10.000.000 **hoặc** ≥ 100 vé `CONFIRMED`; `LoyaltyServiceImpl` không còn xét `total_trips` (L-06 đã sửa). View đối soát `sql/congthuctinhtoan/03_vip_eligibility.sql` đã khớp (L-15 đã sửa).
+7. **Điểm dừng:** tuyến thiếu điểm đón/trả → SeatMapView báo lỗi ngay trên UI (L-07 đã sửa), không gửi id đoán.
 8. **Múi giờ:** client gửi ngày `YYYY-MM-DD` theo giờ VN. Backend parse bằng `DateUtil.startOfVnDay(...)` / `DateUtil.parseDateTime(...)` (`Asia/Ho_Chi_Minh`); DB lưu `DATETIME(6)` **luôn là UTC** (`hibernate.jdbc.time_zone: UTC`) ↔ `Instant`; SQL tính ngày VN bằng `CONVERT_TZ(col, '+00:00', '+07:00')`, so với cột lưu trữ dùng `UTC_TIMESTAMP(6)` (không `now()`). Đừng dùng `LocalDate.atStartOfDay()` không zone hay `ZoneId.systemDefault()`.
-9. **View frontend quá lớn:** `AdminView.vue` (~2200 dòng), `DriverView.vue`, `LandingView.vue`, `MyTicketsView.vue` > 800 dòng. Thêm tính năng lớn → tách component thay vì nối tiếp.
+9. **View frontend đã tách (PYC-01 GĐ4b):** mọi view < 800 dòng; admin ở `views/admin/{tabs,components}/`, driver/landing/vé của tôi có `components/` riêng. Format tiền/ngày dùng `utils/format.js` + `composables/useFormat.js`; modal dùng `components/BaseModal`. Thêm tính năng lớn → tách component thay vì nối tiếp.
 
 ## Business Rules (BR) — nguồn chuẩn: [tai_lieu/00_dau_vao/BRD.md](../tai_lieu/00_dau_vao/BRD.md) §5
 
@@ -77,18 +78,21 @@ Code tham chiếu BR bằng comment/Javadoc (`// BR-04 ...`); vị trí từng B
 | BR-04 | Hủy vé: phí 10%, hoàn 90% vào ví |
 | BR-05 | Cảnh báo mất 10% trước khi confirm thanh toán |
 | BR-06 | Đóng bán vé trước giờ khởi hành 60 phút |
-| BR-07 | VIP: nạp tích lũy ≥ 10.000.000 VNĐ **HOẶC** ≥ 10 vé `CONFIRMED` |
+| BR-07 | VIP: nạp tích lũy ≥ 10.000.000 VNĐ **HOẶC** ≥ 100 vé `CONFIRMED` (PYC-01) |
 | BR-08 | VIP giảm 20% giá vé |
 | BR-09 | Số dư ví không được âm |
 | BR-10 | Booking `CASH_PENDING` chỉ DRIVER được phân công mới confirm |
 | BR-11 | PIN 6 số, bcrypt hash |
-| BR-12 | OTP 6 số, hiệu lực 5 phút, lưu ở `notifications` |
+| BR-12 | OTP 6 số, hiệu lực 5 phút, lưu **hash** ở `otp_codes`, dùng 1 lần, sai 5 lần huỷ mã, chờ 60 giây giữa 2 lần xin |
 | BR-13 | ADMIN không được đặt vé |
 | BR-14 | Admin chỉ CRUD user `CUSTOMER`/`DRIVER` |
 | BR-15 | Vé `CASH_PENDING` phải hiện booking ID ngay |
 | BR-16 | Chỉ đánh giá khi trip `COMPLETED` và booking `CONFIRMED` |
 | BR-17 | Driver không cài PIN thanh toán |
 | BR-18 | Avatar hiện ở header cho mọi vai trò |
+| BR-19 | Sai mật khẩu/PIN 5 lần → khoá tạm 15 phút (429); admin mở sớm (`POST /api/admin/users/{id}/unlock`) |
+| BR-20 | Khiếu nại hoàn tiền 3 trường hợp (PAID_BUT_PENDING / TRIP_CANCELLED_BY_OPERATOR / FORCE_MAJEURE), admin duyệt + quyết định số tiền |
+| BR-21 | Lịch chạy cố định (`trip_schedules`) tự sinh chuyến trước 60 ngày (`TripGeneratorScheduler`) |
 
 `CASH_PENDING` không phải giá trị cột: là booking `PENDING` + `payment_method = 'CASH'` (`Booking.isCashPending()`).
 
@@ -109,7 +113,7 @@ UI, thông báo lỗi trả về client, comment/Javadoc trong code và tài li�
 
 Lỗi API: `throw BusinessException.badRequest("Thông báo tiếng Việt")` (hoặc `forbidden/notFound/conflict/unauthorized`) → client nhận `{ "error": "..." }`. Thành công: `SuccessSdo.ok(...)` (`{ success: true, message? }`) hoặc record `XxxSdo` mang `success` + dữ liệu.
 
-Sai PIN / OTP / mật khẩu hiện tại → **400**, không phải 401 (frontend coi 401 là hết phiên và đăng xuất).
+Sai PIN / OTP / mật khẩu hiện tại → **400**, không phải 401 (frontend coi 401 là hết phiên và đăng xuất). Tài khoản/PIN đang khoá tạm hoặc xin OTP quá sớm → **429** (`BusinessException.tooManyRequests`).
 
 ## Comment code
 

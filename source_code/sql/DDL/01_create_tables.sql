@@ -6,6 +6,8 @@
 --   TIMESTAMPTZ      → DATETIME(6) LUÔN LƯU GIỜ UTC (backend map Instant ↔ UTC,
 --                      xem hibernate.jdbc.time_zone). Muốn xem giờ VN:
 --                      CONVERT_TZ(cột, '+00:00', '+07:00').
+-- Cột ảnh (*_url) là MEDIUMTEXT (16 MB): frontend lưu ảnh dạng data URL base64,
+-- TEXT của MariaDB chỉ 64 KB → ảnh thường bị "Data too long".
 -- Idempotent: chạy lại nhiều lần không lỗi, không mất dữ liệu.
 -- Thứ tự chạy: DDL/01 → 02 → 03 → DML/01 → views → congthuctinhtoan
 -- ============================================================
@@ -22,9 +24,9 @@ CREATE TABLE IF NOT EXISTS `operators` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `name` VARCHAR(150) NOT NULL,
     `hotline` VARCHAR(20),
-    `logo_url` TEXT,
+    `logo_url` MEDIUMTEXT,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
-    `banner_url` TEXT,
+    `banner_url` MEDIUMTEXT,
     `description` TEXT,
     `rating` DECIMAL(2,1) DEFAULT 5.0,
 
@@ -48,7 +50,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `full_name` VARCHAR(200),
     `password_hash` VARCHAR(255),
     `role` VARCHAR(10) NOT NULL DEFAULT 'CUSTOMER',
-    `avatar_url` TEXT,
+    `avatar_url` MEDIUMTEXT,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
     `created_at` DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
     `payment_pin` VARCHAR(255),
@@ -230,7 +232,7 @@ CREATE TABLE IF NOT EXISTS `wallet_transactions` (
 CREATE TABLE IF NOT EXISTS `banners` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `title` VARCHAR(200),
-    `image_url` TEXT,
+    `image_url` MEDIUMTEXT,
     `link_url` TEXT,
     `operator_id` INT,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
@@ -242,7 +244,7 @@ CREATE TABLE IF NOT EXISTS `banners` (
 CREATE TABLE IF NOT EXISTS `popular_routes` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `route_id` INT NOT NULL,
-    `image_url` TEXT,
+    `image_url` MEDIUMTEXT,
     `description` VARCHAR(300),
     `display_order` INT DEFAULT 0,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,

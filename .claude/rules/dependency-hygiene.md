@@ -31,7 +31,7 @@ Parent `pom.xml` (`vn.pam:pam-travel-ws`) kế thừa `spring-boot-starter-paren
 | `pinia` | ^3.0.4 | Pinia 3 (Vue 3) |
 | `vue-router` | ^4.6.4 | |
 | `axios` | ^1.17.0 | Chỉ dùng qua `utils/http/axios.js` |
-| `qrcode` | ^1.5.4 | Sinh QR vé tại trình duyệt (đang chưa dùng — xem nợ L-05) |
+| `qrcode` | ^1.5.4 | Sinh QR vé tại trình duyệt (`components/TicketQr`, L-05 đã sửa) |
 
 Scripts: `dev`, `build`, `preview`. **Không có** `test`/`lint`.
 

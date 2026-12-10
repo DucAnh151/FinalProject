@@ -71,7 +71,7 @@ public class AdminFleetServiceImpl implements AdminFleetService {
         op.setDescription(trimToNull(sdi.description()));
         op.setIsActive(true);
         operatorRepo.save(op);
-        // DB lưu rating mặc định 5.0 nhưng response tạo mới trả null như API cũ
+        // Nhà xe mới chưa có đánh giá: rating null (PYC-01 §3.6)
         return new OperatorSdo(null, op.getId(), op.getName(), op.getHotline(), op.getIsActive(),
                 null, op.getDescription(), 0L, 0L);
     }
@@ -98,7 +98,7 @@ public class AdminFleetServiceImpl implements AdminFleetService {
             op.setIsActive(Boolean.TRUE.equals(body.getBoolean("isActive")));
         }
         return new OperatorSdo(true, op.getId(), op.getName(), op.getHotline(), op.getIsActive(),
-                op.getRating() != null ? op.getRating().doubleValue() : 0d, op.getDescription(), null, null);
+                op.getRating() != null ? op.getRating().doubleValue() : null, op.getDescription(), null, null);
     }
 
     @Override

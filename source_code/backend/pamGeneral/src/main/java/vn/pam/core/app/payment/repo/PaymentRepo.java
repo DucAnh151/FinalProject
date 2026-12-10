@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +23,23 @@ public interface PaymentRepo extends JpaRepository<Payment, Long>, PaymentRepoCu
 
     List<Payment> findByBookingIdAndGatewayAndStatus(Long bookingId, String gateway, String status);
 
-    List<Payment> findTop100ByOrderByIdDesc();
+    /** Admin: phân trang + tìm theo mã giao dịch / mã đơn / cổng + lọc trạng thái ('' = bỏ qua). */
+    @Query(value = """
+            select p from Payment p
+            where (:status = '' or p.status = :status)
+              and (:q = '' or cast(p.id as string) like :q escape '!'
+                   or cast(p.bookingId as string) like :q escape '!'
+                   or lower(p.gateway) like :q escape '!')
+            order by p.id desc
+            """,
+            countQuery = """
+            select count(p) from Payment p
+            where (:status = '' or p.status = :status)
+              and (:q = '' or cast(p.id as string) like :q escape '!'
+                   or cast(p.bookingId as string) like :q escape '!'
+                   or lower(p.gateway) like :q escape '!')
+            """)
+    Page<Payment> searchForAdmin(@Param("status") String status, @Param("q") String q, Pageable pageable);
 
     long countByStatus(String status);
 

@@ -135,7 +135,7 @@ const totalPrice = computed(() => {
 })
 
 onMounted(async () => {
-  trip.value = bookStore.selectedTrip || JSON.parse(sessionStorage.getItem('selected_trip') || 'null')
+  trip.value = bookStore.selectedTrip
   await Promise.all([loadSeatMap(), loadStops()])
 
   // Polling mỗi 5 giây
@@ -226,21 +226,24 @@ function toggleSeat(seat) {
 
 async function doBooking() {
   error.value = ''
+  const pickup = stops.value.find(s => s.type === 'PICKUP' || s.type === 'BOTH')
+  const dropoff = [...stops.value].reverse().find(s => s.type === 'DROPOFF' || s.type === 'BOTH')
+  // L-07: không đoán id điểm dừng — tuyến thiếu điểm đón/trả thì báo ngay thay vì để backend trả 400
+  if (!pickup || !dropoff) {
+    error.value = ui.t.seatMap.errNoStops
+    return
+  }
   booking.value = true
 
   try {
-    const pickup = stops.value.find(s => s.type === 'PICKUP' || s.type === 'BOTH')
-    const dropoff = [...stops.value].reverse().find(s => s.type === 'DROPOFF' || s.type === 'BOTH')
-
     const res = await bookingApi.createBooking({
       userId:          auth.user.id,
       tripId:          parseInt(tripId),
-      pickupStopId:    pickup ? pickup.id : 1,
-      dropoffStopId:   dropoff ? dropoff.id : 2,
+      pickupStopId:    pickup.id,
+      dropoffStopId:   dropoff.id,
       selectedSeatIds: selectedSeats.value.map(s => s.seatId),
     })
 
-    // Lưu vào bookingStore thay sessionStorage thô
     bookStore.setBookingResult({
       bookingId: res.data.bookingId,
       expiresAt: res.data.expiresAt,

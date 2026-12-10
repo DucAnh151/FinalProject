@@ -41,6 +41,10 @@ public class Trip {
     @Column(name = "assigned_driver_id")
     private Long assignedDriverId;
 
+    /** BR-21: lịch chạy đã sinh ra chuyến này; null = chuyến tạo tay. */
+    @Column(name = "schedule_id")
+    private Long scheduleId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "route_id", insertable = false, updatable = false)
     private Route route;

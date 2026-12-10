@@ -1,0 +1,67 @@
+package vn.pam.core.app.file.service;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import vn.pam.common.constant.BusinessRule;
+import vn.pam.common.exception.BusinessException;
+import vn.pam.common.util.DateUtil;
+import vn.pam.common.util.ImageFileUtil;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.util.UUID;
+
+@Slf4j
+@Service
+public class FileStorageServiceImpl implements FileStorageService {
+
+    private final Path root;
+
+    public FileStorageServiceImpl(@Value("${pam.upload.dir}") String uploadDir) {
+        this.root = Path.of(uploadDir).toAbsolutePath().normalize();
+    }
+
+    @Override
+    public String storeImage(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw BusinessException.badRequest("Vui lòng chọn ảnh");
+        }
+        if (file.getSize() > BusinessRule.IMAGE_UPLOAD_MAX_BYTES) {
+            throw BusinessException.badRequest("Ảnh vượt quá dung lượng cho phép (tối đa 2 MB)");
+        }
+        try {
+            return storeImageBytes(file.getBytes());
+        } catch (IOException e) {
+            log.error("[FileStorage] Không đọc được file upload: {}", e.getMessage());
+            throw BusinessException.badRequest("Không đọc được ảnh");
+        }
+    }
+
+    @Override
+    public String storeImageBytes(byte[] data) {
+        // Loại file quyết định bởi nội dung, không theo Content-Type/đuôi tên file client gửi
+        String ext = ImageFileUtil.extensionOf(data);
+        if (ext == null) {
+            throw BusinessException.badRequest("Ảnh phải là PNG, JPEG hoặc WebP");
+        }
+        LocalDate today = LocalDate.now(DateUtil.VN_ZONE);
+        String year = String.valueOf(today.getYear());
+        String month = String.format("%02d", today.getMonthValue());
+        // Tên file do server sinh → không có path traversal từ tên client
+        String name = UUID.randomUUID() + "." + ext;
+        try {
+            Path dir = root.resolve(year).resolve(month);
+            Files.createDirectories(dir);
+            Files.write(dir.resolve(name), data, StandardOpenOption.CREATE_NEW);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Không ghi được file ảnh", e);
+        }
+        return "/uploads/" + year + "/" + month + "/" + name;
+    }
+}

@@ -6,13 +6,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import vn.pam.common.model.PageSdo;
 import vn.pam.common.model.PatchBody;
 import vn.pam.common.model.SuccessSdo;
 import vn.pam.core.app.admin.model.AdminTripSdi;
 import vn.pam.core.app.admin.model.AdminTripSdo;
 import vn.pam.core.app.admin.service.AdminTripService;
 
-import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -23,11 +23,14 @@ public class AdminTripController {
 
     private final AdminTripService adminTripService;
 
-    // GET /api/admin/trips
+    // GET /api/admin/trips?page=&size=&q=&status=
     @GetMapping
-    @Operation(summary = "100 chuyến gần nhất")
-    public List<AdminTripSdo> list() {
-        return adminTripService.list();
+    @Operation(summary = "Danh sách chuyến phân trang (page từ 1, size mặc định 20, tối đa 100), tìm theo mã/tuyến/nhà xe")
+    public PageSdo<AdminTripSdo> list(@RequestParam(required = false) Integer page,
+                                      @RequestParam(required = false) Integer size,
+                                      @RequestParam(required = false) String q,
+                                      @RequestParam(required = false) String status) {
+        return adminTripService.list(page, size, q, status);
     }
 
     // POST /api/admin/trips

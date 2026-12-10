@@ -13,7 +13,7 @@ Nhất quán quan trọng hơn "đẹp hơn một chút": một pattern lạ n�
 
 ```
 Request
-  → JwtAuthenticationFilter          đọc Bearer, nạp lại user từ DB, kiểm is_active
+  → JwtAuthenticationFilter          đọc JWT từ cookie HttpOnly `pam_token`, nạp lại user từ DB, kiểm is_active + `token_version`
   → SecurityConfig                   quy tắc theo role (TKCT §1)
   → pamApp  web/controller/XxxController   nhận tham số, CurrentUser.assertSelf(...), gọi service
   → pamGeneral core/app/<domain>/service/XxxServiceImpl   @Transactional, kiểm BR, ném BusinessException

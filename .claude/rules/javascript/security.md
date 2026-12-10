@@ -18,9 +18,9 @@ Backend đã verify JWT, phân quyền theo role và kiểm `userId` khớp ngư
 
 ## Token & phiên
 
-- Phiên lưu `sessionStorage['pam_user']` gồm cả `token` (JWT). `utils/http/axios.js` tự gắn `Authorization: Bearer`. JS đọc được `sessionStorage` → **XSS là lộ token** (nợ L-10). Đây là lý do phải nghiêm với XSS bên dưới.
-- Chỉ truy cập phiên qua `useAuthStore` — không đọc/ghi `pam_user` rải rác. Cập nhật user bằng `setUser(...)` để không làm rơi `token`.
-- 401 → interceptor xoá phiên, về `/login`. Đừng bắt 401 ở view để "thử lại".
+- Phiên là **cookie HttpOnly `pam_token`** do backend ghi (SameSite=Strict, Secure theo `COOKIE_SECURE`); `utils/http/axios.js` dùng `withCredentials: true`. JS **không đọc được** token (L-10 đã sửa) — đừng thêm lại token vào `sessionStorage`/`localStorage`/header `Authorization`, đừng đặt token vào query string.
+- `useAuthStore` chỉ giữ `user` trong bộ nhớ; mở app gọi `restore()` (`GET /auth/me`). Đăng xuất qua `logout()` (backend tăng `token_version`). Cập nhật user bằng `setUser(...)`.
+- 401 → interceptor xoá user, về `/login`. Đừng bắt 401 ở view để "thử lại". Vẫn nghiêm với XSS bên dưới (XSS vẫn gọi được API bằng cookie của người dùng).
 
 ## Quản lý secret
 
@@ -44,7 +44,7 @@ const baseURL = import.meta.env.VITE_API_BASE_URL
 
 ## Dữ liệu gửi ra ngoài
 
-- Không gửi mã vé, SĐT, email tới dịch vụ bên thứ ba. Ảnh QR hiện lấy từ `api.qrserver.com` (nợ L-05) — code mới phải sinh QR tại trình duyệt bằng `qrcode` (đã có trong `package.json`).
+- Không gửi mã vé, SĐT, email tới dịch vụ bên thứ ba. QR vé sinh tại trình duyệt bằng `qrcode` (`components/TicketQr`, L-05 đã sửa) — không thêm dịch vụ QR/ảnh bên ngoài.
 - Mọi request đi qua `utils/http/axios.js` → chỉ tới `VITE_API_BASE_URL`.
 
 ## Validate input

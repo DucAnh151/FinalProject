@@ -1,6 +1,8 @@
 # DATABASE_OVERVIEW — Tổng quan Cơ sở dữ liệu
 ## Pam Travel v2.2 · PostgreSQL 18
 
+> **Lưu ý (PYC-01, 2026-12-10):** tài liệu đầu vào gốc viết cho bản Node/PostgreSQL. DB hiện là MariaDB, 25 bảng; phần thay đổi so với bản này xem **§10**; cột/kiểu chính xác xem `04_thiet_ke/TKCSDL.md`. Mã BR-19/20/21 ở §4 là đánh số cũ của tài liệu gốc — số hiệu hiện hành theo BRD §5.
+
 ---
 
 ## 1. Tổng quan
@@ -9,7 +11,7 @@
 |-----------|----------|
 | Database | pam_travel |
 | Schema | public |
-| Tổng số bảng | 23 bảng |
+| Tổng số bảng | 23 bảng (bản gốc) — hiện 25 bảng, xem §10 |
 | ORM | Prisma 5 |
 | Cập nhật | 12/06/2026 — đồng bộ theo BRD/SRS v2.2 |
 
@@ -39,7 +41,7 @@
 | | popular_routes | Tuyến phổ biến landing page |
 | | faqs | Câu hỏi chatbot (keyword-based) |
 | **Phụ trợ** | reviews | Đánh giá chuyến đi (1-5 sao), unique theo booking+user |
-| | notifications | Thông báo + OTP (OTP_PAYMENT, OTP_TOPUP) |
+| | notifications | Thông báo (ADMIN_MESSAGE, BOOKING_CONFIRMED, REFUND, COMPLAINT) — OTP đã chuyển sang `otp_codes` (PYC-01) |
 
 ---
 
@@ -52,7 +54,7 @@ phone_number    VARCHAR(15) UNIQUE
 email           VARCHAR(255) UNIQUE
 full_name       VARCHAR(200)
 password_hash   VARCHAR(255)
-avatar_url      TEXT                   -- ảnh đại diện (base64/URL), hiển thị cạnh tên trên header — mọi role
+avatar_url      TEXT                   -- ảnh đại diện (nay là đường dẫn /uploads/..., xem §10), hiển thị cạnh tên trên header — mọi role
 payment_pin     VARCHAR(255)           -- bcrypt hash PIN 6 số. CHỈ áp dụng cho CUSTOMER (BR-17: driver không có)
 role            VARCHAR(15)            -- CUSTOMER, DRIVER, ADMIN
 loyalty_tier    VARCHAR(20) DEFAULT 'STANDARD'  -- STANDARD, VIP_CUSTOMER
@@ -67,7 +69,7 @@ CHECK (phone_number IS NOT NULL OR email IS NOT NULL)
 **Ghi chú vai trò:**
 - `payment_pin`: chỉ CUSTOMER cài đặt và sử dụng. Settings của DRIVER/ADMIN không hiển thị mục PIN (BR-17).
 - `avatar_url`: dùng chung cho CUSTOMER, DRIVER, ADMIN — hiển thị trong UserHeader cạnh role badge và tên (BR-18).
-- `loyalty_tier`: nâng lên `VIP_CUSTOMER` qua 2 cách — tự động (BR-07) hoặc admin nâng thủ công (BR-19).
+- `loyalty_tier`: nâng lên `VIP_CUSTOMER` qua 2 cách — tự động (BR-07: nạp tích lũy ≥ 10 triệu hoặc ≥ 100 vé CONFIRMED) hoặc admin nâng thủ công.
 
 ### provinces
 ```sql
@@ -301,8 +303,8 @@ UNIQUE (booking_id, user_id)
 ```sql
 id         BIGSERIAL PRIMARY KEY
 user_id    BIGINT REFERENCES users(id)
-type       VARCHAR(30)   -- BOOKING_CONFIRMED, OTP_PAYMENT, OTP_TOPUP, TRIP_REMINDER, REFUND_PROCESSED...
-content    TEXT          -- JSON string chứa OTP hoặc plain text
+type       VARCHAR(30)   -- (PYC-01) ADMIN_MESSAGE, BOOKING_CONFIRMED, REFUND, COMPLAINT — OTP không còn nằm ở đây
+content    TEXT          -- nội dung thông báo (văn bản thuần); thêm `title`, `sender_id` (xem §10)
 is_read    BOOLEAN DEFAULT FALSE
 created_at TIMESTAMPTZ DEFAULT NOW()
 PARTIAL INDEX ON (user_id) WHERE is_read = FALSE
@@ -316,7 +318,7 @@ Bảng dưới đây tổng hợp các thay đổi business rule đã chốt, á
 
 | Mã | Nội dung thay đổi | Ảnh hưởng schema |
 |----|--------------------|-------------------|
-| **BR-07** (sửa) | Điều kiện VIP_CUSTOMER: **tổng tiền nạp ví tích lũy ≥ 10.000.000đ** HOẶC tổng vé CONFIRMED ≥ 10 vé | Tính từ `SUM(wallet_transactions.amount) WHERE type='TOPUP'` + `users.total_tickets`; ghi vào `users.loyalty_tier` |
+| **BR-07** (sửa) | Điều kiện VIP_CUSTOMER: **tổng tiền nạp ví tích lũy ≥ 10.000.000đ** HOẶC tổng vé CONFIRMED ≥ 10 vé (**PYC-01 đổi thành ≥ 100 vé**) | Tính từ `SUM(wallet_transactions.amount) WHERE type='TOPUP'` + `users.total_tickets`; ghi vào `users.loyalty_tier` |
 | **BR-08** (mới) | VIP_CUSTOMER được giảm **20%** giá vé khi đặt vé tiếp theo | Áp dụng tại thời điểm tính `bookings.total_amount` |
 | **BR-09** | Số dư ví không âm | `users.wallet_balance` (BIGINT, kiểm tra ở backend trước khi trừ) |
 | **BR-15** | Booking CASH_PENDING hiển thị booking ID ngay sau khi đặt | Không đổi schema — chỉ là yêu cầu UI/API response |
@@ -470,3 +472,20 @@ DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/pam_travel?schema=pu
 | Reviews API | Chưa có | `POST /reviews`, `GET /reviews/trip/:tripId` — file `reviews.js` mới |
 | Driver Settings ẩn PIN | Frontend cần kiểm tra `auth.user.role !== 'DRIVER'` | `SettingsView.vue` |
 | Chatbot | Chưa có | `POST /api/chatbot` + bảng `faqs` (đã có data) |
+
+---
+
+## 10. Thay đổi dữ liệu theo PYC-01 (DDL 05 → 07)
+
+| Nhóm | Thay đổi |
+|---|---|
+| `users` (+5 cột, DDL/05) | `failed_login_count`, `login_locked_until`, `failed_pin_count`, `pin_locked_until` (khoá tạm 15 phút sau 5 lần sai — BR-19), `token_version` (đăng xuất/đổi mật khẩu huỷ JWT cũ) |
+| `otp_codes` (mới, DDL/05) | OTP `PAYMENT`/`TOPUP`/`RESET_PASSWORD`: `code_hash` (bcrypt), `payload`, `attempt_count`, `expires_at`, `used_at` — thay cho việc lưu OTP plaintext trong `notifications.content` (BR-12) |
+| `trip_schedules` (mới, DDL/06) | Lịch chạy cố định (tuyến, xe, nhà xe, giờ, thứ trong tuần, giá, tài xế, hiệu lực); `trips.schedule_id` + unique `(schedule_id, departure_time)` (BR-21) |
+| `notifications` (+2 cột, DDL/06) | `title`, `sender_id`; chỉ còn thông báo thật (admin gửi, xác nhận vé, hoàn tiền, khiếu nại) |
+| `operators` (DDL/06) | `rating` cho NULL (chưa có đánh giá), thêm `review_count`; cả hai do backend tính từ `reviews` |
+| `complaints` (mới, DDL/07) | Khiếu nại hoàn tiền (BR-20): `type`, `reason`, `image_url`, `status`, `refund_amount`, `admin_note`, `handled_by`... |
+| `policies` (mới, DDL/07) | Trang Quy định: `slug`, `title`, `content`, `updated_at`, `updated_by` (3 mục mặc định) |
+| `refunds` (DDL/07) | `payment_id` cho NULL (hoàn theo khiếu nại khi chưa có payment) |
+| Cột ảnh (không DDL) | Lưu đường dẫn `/uploads/yyyy/MM/uuid.ext`; file thật ở `UPLOAD_DIR`; base64 cũ được `ImageMigrator` chuyển khi khởi động |
+| Trạng thái mới | `trips.status = CANCELLED`; `complaints.status` PENDING/APPROVED/REJECTED; `wallet_transactions.type` giữ nguyên (hoàn khiếu nại dùng `REFUND`) |

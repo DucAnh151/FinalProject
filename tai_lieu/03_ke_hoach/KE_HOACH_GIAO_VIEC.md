@@ -23,8 +23,8 @@ Trạng thái: ✅ xong · 🟡 xong một phần / chờ xác minh · ⬜ chưa
 | Ưu tiên | Việc | Lý do |
 |---|---|---|
 | 1 | Thực hiện T-11, ghi lỗi vào `05_kiem_thu/NHAT_KY_LOI.md` | Backend mới chưa chạy với dữ liệu thật |
-| 2 | Chốt CH-05 (điều kiện VIP theo số chuyến) | Lệch BRD |
-| 3 | Sinh QR tại trình duyệt bằng `qrcode` thay `api.qrserver.com` (CH-06) | Lộ mã vé ra bên thứ ba |
+| 2 | ~~Chốt CH-05~~ — **Xong (PYC-01):** VIP = nạp ≥ 10 tr hoặc ≥ 100 vé CONFIRMED | Đã chốt D-3 |
+| 3 | ~~Sinh QR tại trình duyệt~~ — **Xong (PYC-01)**, component `TicketQr` | Lộ mã vé ra bên thứ ba |
 | 4 | JUnit cho công thức thuần: `calcTotal` (BR-08), tiền hoàn (BR-04), điều kiện VIP (BR-07) | Logic tiền dễ sai nhất, chưa có test |
-| 5 | Rate limit đăng nhập / OTP / xác nhận thanh toán | Chống dò mật khẩu, PIN, OTP |
-| 6 | SeatMapView: không gửi điểm dừng mặc định 1/2 khi tuyến không có điểm dừng | Backend mới trả 400 (thay đổi hành vi #8) |
+| 5 | ~~Rate limit~~ — **Xong một phần (PYC-01):** khoá 15 phút sau 5 lần sai mật khẩu/PIN/OTP; còn thiếu giới hạn theo IP | Chống dò mật khẩu, PIN, OTP |
+| 6 | ~~SeatMapView điểm dừng mặc định~~ — **Xong (PYC-01)**, báo lỗi trên UI | Backend mới trả 400 (thay đổi hành vi #8) |

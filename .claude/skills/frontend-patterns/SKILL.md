@@ -135,7 +135,7 @@ import * as authApi from '@/domains/pam/auth'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(sessionStorage.getItem('pam_user') || 'null'),
+    user: null,   // phiên là cookie HttpOnly; restore() gọi GET /auth/me khi mở app
   }),
 
   getters: {
@@ -151,10 +151,8 @@ export const useAuthStore = defineStore('auth', {
       return res.data
     },
 
-    // Các API hồ sơ/ví không trả token → giữ lại JWT đang có của phiên
     setUser(user) {
-      this.user = { ...user, token: user?.token ?? this.user?.token }
-      sessionStorage.setItem('pam_user', JSON.stringify(this.user))
+      this.user = user ? { ...user } : null
     },
   },
 })
@@ -178,7 +176,7 @@ auth.user.id      // gửi kèm userId — backend kiểm khớp token, khác �
 await auth.login(identifier, password)
 ```
 
-**Không** `sessionStorage.getItem('pam_user')` trong component — key đó là chi tiết nội bộ của `store/modules/auth.js` và `utils/http/axios.js` (JWT nằm trong đó).
+Phiên là cookie HttpOnly do backend quản lý — **không** lưu token/user vào `sessionStorage`/`localStorage` và không tự gắn header `Authorization`.
 
 ## Polling + countdown (SeatMapView / BookingView — chỗ dễ sai nhất)
 
@@ -283,8 +281,8 @@ onMounted(() => {
 ```
 
 - Mỗi trang trong luồng tự kiểm tiền đề và `router.replace` về bước trước nếu thiếu — user có thể vào thẳng bằng URL.
-- Một số view còn đọc `sessionStorage` key `selected_trip` / `current_booking` / `payment_data` (code cũ, giữ tương thích). Code mới dùng store, đừng thêm key kiểu đó.
-- Validate form ở client cho UX, **backend vẫn validate lại** (vd. `pickupStopId`/`dropoffStopId` phải thuộc tuyến → 400; xem nợ L-07 về giá trị mặc định 1/2 trong `SeatMapView`).
+- Luồng đặt vé chỉ dùng `useBookingStore` (L-13 đã sửa); không thêm key `sessionStorage` cho luồng này.
+- Validate form ở client cho UX, **backend vẫn validate lại** (vd. `pickupStopId`/`dropoffStopId` phải thuộc tuyến → 400; tuyến thiếu điểm đón/trả → `SeatMapView` báo lỗi trên UI, không gửi id đoán — L-07 đã sửa).
 
 ## Route mới có phân quyền
 

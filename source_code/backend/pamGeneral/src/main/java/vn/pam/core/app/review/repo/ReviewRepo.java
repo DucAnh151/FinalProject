@@ -18,6 +18,14 @@ public interface ReviewRepo extends JpaRepository<Review, Long> {
     @EntityGraph(attributePaths = {"user", "trip.route.originProvince", "trip.route.destinationProvince"})
     List<Review> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    /** Một dòng [avg(rating), count] của mọi đánh giá thuộc chuyến của nhà xe. */
+    @Query("select avg(r.rating), count(r) from Review r where r.trip.operatorId = :operatorId")
+    List<Object[]> aggregateByOperator(@Param("operatorId") Integer operatorId);
+
+    /** Điểm trung bình toàn hệ thống; null nếu chưa có đánh giá. */
+    @Query("select avg(r.rating) from Review r")
+    Double averageAll();
+
     @Modifying
     @Query("delete from Review r where r.tripId = :tripId")
     int deleteByTripId(@Param("tripId") Long tripId);

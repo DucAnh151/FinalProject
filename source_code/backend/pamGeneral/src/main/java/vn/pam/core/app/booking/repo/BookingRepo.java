@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -35,8 +37,28 @@ public interface BookingRepo extends JpaRepository<Booking, Long> {
     @EntityGraph(attributePaths = {"pickupStop", "dropoffStop"})
     List<Booking> findByTripIdAndStatusIn(Long tripId, Collection<String> statuses);
 
+    /** Admin: phân trang + tìm theo mã đơn / khách / tuyến / nhà xe + lọc trạng thái ('' = bỏ qua). */
     @EntityGraph(attributePaths = {"user", "trip.operator", "trip.route.originProvince", "trip.route.destinationProvince"})
-    List<Booking> findTop200ByOrderByCreatedAtDesc();
+    @Query(value = """
+            select b from Booking b
+            where (:status = '' or b.status = :status)
+              and (:q = '' or cast(b.id as string) like :q escape '!'
+                   or lower(b.user.fullName) like :q escape '!'
+                   or lower(b.trip.operator.name) like :q escape '!'
+                   or lower(b.trip.route.originProvince.name) like :q escape '!'
+                   or lower(b.trip.route.destinationProvince.name) like :q escape '!')
+            order by b.createdAt desc, b.id desc
+            """,
+            countQuery = """
+            select count(b) from Booking b
+            where (:status = '' or b.status = :status)
+              and (:q = '' or cast(b.id as string) like :q escape '!'
+                   or lower(b.user.fullName) like :q escape '!'
+                   or lower(b.trip.operator.name) like :q escape '!'
+                   or lower(b.trip.route.originProvince.name) like :q escape '!'
+                   or lower(b.trip.route.destinationProvince.name) like :q escape '!')
+            """)
+    Page<Booking> searchForAdmin(@Param("status") String status, @Param("q") String q, Pageable pageable);
 
     long countByTripId(Long tripId);
 

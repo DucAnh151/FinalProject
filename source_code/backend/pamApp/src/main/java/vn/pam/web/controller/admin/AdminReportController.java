@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import vn.pam.common.model.PageSdo;
 import vn.pam.config.security.CurrentUser;
 import vn.pam.core.app.admin.model.AdminBookingSdo;
 import vn.pam.core.app.admin.model.AdminPaymentSdo;
@@ -25,18 +26,24 @@ public class AdminReportController {
     private final DriverService driverService;
     private final CurrentUser currentUser;
 
-    // GET /api/admin/bookings
+    // GET /api/admin/bookings?page=&size=&q=&status=
     @GetMapping("/bookings")
-    @Operation(summary = "200 đơn gần nhất")
-    public List<AdminBookingSdo> bookings() {
-        return adminReportService.bookings();
+    @Operation(summary = "Danh sách đơn phân trang (page từ 1, size mặc định 20, tối đa 100), tìm theo mã/khách/tuyến/nhà xe")
+    public PageSdo<AdminBookingSdo> bookings(@RequestParam(required = false) Integer page,
+                                             @RequestParam(required = false) Integer size,
+                                             @RequestParam(required = false) String q,
+                                             @RequestParam(required = false) String status) {
+        return adminReportService.bookings(page, size, q, status);
     }
 
-    // GET /api/admin/payments
+    // GET /api/admin/payments?page=&size=&q=&status=
     @GetMapping("/payments")
-    @Operation(summary = "100 giao dịch gần nhất")
-    public List<AdminPaymentSdo> payments() {
-        return adminReportService.payments();
+    @Operation(summary = "Danh sách giao dịch phân trang (page từ 1, size mặc định 20, tối đa 100)")
+    public PageSdo<AdminPaymentSdo> payments(@RequestParam(required = false) Integer page,
+                                             @RequestParam(required = false) Integer size,
+                                             @RequestParam(required = false) String q,
+                                             @RequestParam(required = false) String status) {
+        return adminReportService.payments(page, size, q, status);
     }
 
     // GET /api/admin/stats

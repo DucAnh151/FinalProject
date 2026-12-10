@@ -43,6 +43,18 @@ public class User {
 
     private Long walletBalance = 0L;
 
+    // BR-19: khoá tạm sau 5 lần sai
+    private Integer failedLoginCount = 0;
+
+    private Instant loginLockedUntil;
+
+    private Integer failedPinCount = 0;
+
+    private Instant pinLockedUntil;
+
+    /** Tăng khi đăng xuất / đổi mật khẩu → JWT mang version cũ bị từ chối. */
+    private Integer tokenVersion = 0;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
@@ -64,6 +76,10 @@ public class User {
 
     public String tier() {
         return loyaltyTier != null ? loyaltyTier : AppStatus.Loyalty.STANDARD;
+    }
+
+    public int tokenVer() {
+        return tokenVersion != null ? tokenVersion : 0;
     }
 
     public boolean isVip() {

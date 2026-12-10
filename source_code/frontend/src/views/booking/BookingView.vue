@@ -223,10 +223,8 @@ onMounted(async () => {
       seats:     bookStore.seats,
     }
   } else {
-    // Fallback: sessionStorage legacy
-    const saved = sessionStorage.getItem('current_booking')
-    if (!saved) { router.push('/'); return }
-    booking.value = JSON.parse(saved)
+    router.push('/')
+    return
   }
 
   // Khởi tạo form passengers (restoring from store if exist)
@@ -346,13 +344,6 @@ async function submit() {
       dropoffStopId: dropoffStopId.value,
     })
     bookStore.setTotalPrice(totalPrice.value)
-    // Giữ lại sessionStorage cho backward compat — normalized structure
-    sessionStorage.setItem('payment_data', JSON.stringify({
-      bookingId:  booking.value.bookingId,
-      trip:       booking.value.trip,
-      seats:      booking.value.seats,
-      totalPrice: totalPrice.value,
-    }))
     router.push('/payment')
   } catch (e) {
     errors.value.general = e.response?.data?.error || (ui.locale === 'vi' ? 'Có lỗi xảy ra' : 'An error occurred')

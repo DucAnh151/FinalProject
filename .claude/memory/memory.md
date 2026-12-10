@@ -50,3 +50,52 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
 - **Phạm vi**: `source_code/backend/pamApp/src/main/resources/application.yml`.
 - **Thay đổi chính**: `spring.config.import` đọc thêm `../.env` (working dir = `pamApp`, mặc định của IntelliJ) ngoài `.env` ở thư mục hiện tại.
 - **Lý do**: user chạy từ IntelliJ bị `JWT_SECRET chưa cấu hình` vì không tìm thấy `source_code/backend/.env`.
+
+## 2026-12-09 — Cột ảnh MEDIUMTEXT (hồi quy do chuyển MariaDB)
+
+- **Phạm vi**: `source_code/sql/DDL/01_create_tables.sql`, mới `DDL/04_2026-12-09_cot-anh-mediumtext.sql`, `source_code/sql/README.md`.
+- **Thay đổi chính**: `users.avatar_url`, `operators.logo_url/banner_url`, `banners.image_url`, `popular_routes.image_url` TEXT → MEDIUMTEXT.
+- **Lý do**: ảnh lưu dạng data URL base64; TEXT MariaDB tối đa 64 KB → upload ảnh lỗi "Data too long".
+- **Ghi chú**: user cần chạy `DDL/04` nếu đã tạo bảng trước đó.
+
+## 2026-12-10 — PYC-01 GĐ1: bảo mật + VIP
+
+- **Phạm vi**: DDL mới `source_code/sql/DDL/05_2026-12-10_pyc01-bao-mat.sql`; backend `User`, `AttemptLimiter(Impl)`, `OtpCode`/`OtpCodeRepo`/`OtpAttemptRecorder`/`OtpServiceImpl`, `JwtTokenProvider`, `AuthCookie`, `JwtAuthenticationFilter`, `SecurityConfig`, `AuthService(Impl)`/`AuthController`, `WalletServiceImpl`, `AdminUser*`, `LoyaltyService(Impl)`, `BookingServiceImpl`, `BusinessRule`, `AppStatus`, `BusinessException`, `application.yml`, `.env.example`; frontend `utils/http/axios.js`, `store/modules/auth.js`, `main.js`, `services/app/{auth,admin}.js`, `components/TicketQr/TicketQr.vue`, `PaymentView`, `MyTicketsView`, `AdminView`, `DriverView`, `LoginView`, `UserHeader`, `constants/businessRules.js`; tài liệu `BRD` (BR-07/12/19), `TKCT`, `NHAT_KY_LOI`, system-design PYC-01 §9.
+- **Thay đổi chính**: BR-19 khoá 15 phút khi sai mật khẩu/PIN 5 lần (429, admin `POST /api/admin/users/{id}/unlock`); OTP bcrypt trong `otp_codes` (1 lần, sai 5 lần huỷ, chờ 60 s); JWT trong cookie HttpOnly `pam_token` + `token_version` (logout/đổi mật khẩu huỷ phiên); QR sinh bằng `qrcode`; VIP = nạp ≥ 10 tr hoặc ≥ 100 vé.
+- **Lý do**: PYC/pyc_01.md mục 7 + 9 (L-05, L-06, L-08 một phần, L-09, L-10).
+- **Ghi chú**: user phải chạy DDL 05 trước khi chạy backend mới. Dev qua http → `.env` đặt `COOKIE_SECURE=false`. `OTP_EXPOSE_IN_RESPONSE` vẫn true (kênh gửi OTP để sau). Đã compile BE + build FE, chưa thử với DB thật.
+
+## 2026-12-10 — PYC-01 GĐ2: lịch chạy, thông báo, quên mật khẩu, rating, phân trang admin
+
+- **Phạm vi**: DDL mới `source_code/sql/DDL/06_2026-12-10_pyc01-gd2.sql` (+ `sql/README.md`, comment `views/04_v_operator_rating.sql`); backend `trip` (`TripSchedule`, `TripScheduleRepo`, `TripScheduleService/Impl`, `TripScheduleGenerator(Impl)`, mapper, Sdi/Sdo, `Trip.scheduleId`, `TripRepo`), `notification` (`Notification`, `NotificationRepo/Service/Impl/Mapper`, Sdo), `AuthService(Impl)`/`AuthController` (forgot/reset), `SecurityConfig`, `ReviewServiceImpl`/`ReviewRepo`, `Operator`/`OperatorRepo`, `Landing*`, `AdminTrip/Report/User` service+controller+repo (phân trang), `BookingConfirmServiceImpl` + `BookingServiceImpl.cancel` (gửi thông báo), `PageSdo`, `PageUtil`, `BusinessRule`, `AppStatus`, `AdminNotificationController`, `AdminTripScheduleController`, `NotificationController`, `TripGeneratorScheduler`; frontend `Pager`, `NotificationBell`, `views/admin/tabs/{ScheduleTab,NotificationTab}.vue`, `AdminView`, `LoginView`, `UserHeader`, `DriverView`, `LandingView`, `services/app/{notification,admin,auth}.js`, `domains/pam/notification`, locales; tài liệu `TKCT`, `TKCSDL`, system-design §9.
+- **Thay đổi chính**: BR-21 lịch chạy sinh chuyến 60 ngày (khởi động + 00:05 VN); hộp thư thông báo + chuông; quên mật khẩu 2 bước bằng OTP `RESET_PASSWORD`; `operators.rating/review_count` tính từ reviews, bỏ số giả 4.8; list admin phân trang `page` từ 1 → `{items,total,page,size}`.
+- **Lý do**: PYC/pyc_01.md mục 1, 2, 3; system-design §3.3–§3.7.
+- **Ghi chú**: user phải chạy DDL 06 trước khi chạy backend mới (entity `Trip` có cột `schedule_id`). Seed `DML/01_seed_data.sql` vẫn chèn rating giả cho operators. Đã compile BE + build FE, chưa thử với DB thật.
+
+## 2026-12-10 — PYC-01 GĐ3: khiếu nại hoàn tiền (BR-20) + trang Quy định
+
+- **Phạm vi**: DDL mới `source_code/sql/DDL/07_2026-12-10_pyc01-gd3.sql` (+ `sql/README.md`); backend `booking` (`Complaint`, `ComplaintRepo`, `ComplaintService/Impl`, `ComplaintMapper`, `Complaint*Sdi/Sdo`), `landing` (`Policy`, `PolicyRepo`, `PolicyService/Impl`, Sdo/Sdi), `common/util/ImageDataUrlUtil`, `AppStatus` (Trip.CANCELLED, Complaint, ComplaintType, RefundStatus, NotificationType.COMPLAINT), `BusinessRule`, `SecurityConfig` (GET `/api/policies/**` công khai), controller `ComplaintController`, `PolicyController`, `admin/AdminComplaintController`, `admin/AdminPolicyController`; frontend `components/ComplaintForm`, `views/home/PolicyView`, `views/user/{MyComplaintsView,MyTicketsView}`, `views/admin/tabs/{ComplaintTab,PolicyTab}`, `AdminView`, `router`, `PublicHeader/PublicFooter/UserHeader`, `services/app/{complaint,policy}.js`, `domains/pam/{complaint,policy}`, `constants/businessRules.js`, locales vi/en; tài liệu `BRD` (BR-20), `TKCT` (83 endpoint), `TKCSDL`, system-design §9.
+- **Thay đổi chính**: khách khiếu nại 3 loại D-4 (ảnh bắt buộc với PAID_BUT_PENDING); admin duyệt (khoá complaint → khoá booking → `WalletService.credit` REFUND → ghi `refunds` COMPLETED → `BookingReleaser.release`) hoặc từ chối, đều gửi thông báo; trang `/quy-dinh` công khai + admin sửa 3 mục (văn bản thuần, `white-space: pre-line`).
+- **Lý do**: PYC/pyc_01.md mục 4; system-design §3.8, quyết định D-4.
+- **Ghi chú**: user phải chạy DDL 07 trước khi chạy backend mới. Ảnh khiếu nại tạm là data URL base64 trong `complaints.image_url` (validate gom ở `ImageDataUrlUtil`, GĐ4 đổi sang file). `refunds.payment_id` nay cho NULL. Trip `CANCELLED` do admin đặt tay ở tab Chuyến xe (chưa có luồng tự huỷ đơn khi huỷ chuyến). Đã compile BE + build FE, chưa thử với DB thật.
+
+## 2026-12-10 — PYC-01 GĐ4a: ảnh lưu thành file + store đặt vé (L-13)
+
+- **Phạm vi**: backend `core/app/file/{model,service}` (`FileStorageService/Impl`, `ImageMigrationService`, `ImageMigrator`, `ImageUploadSdo`), `common/util/ImageFileUtil` (thay `ImageDataUrlUtil`, đã xoá), `BusinessRule.IMAGE_UPLOAD_MAX_BYTES`, `AuthServiceImpl` (avatar), `ComplaintServiceImpl`, `SecurityConfig` (GET `/uploads/**`), `FileController`, `config/UploadResourceConfig`, `GlobalExceptionHandler`, `application.yml` (`pam.upload.dir`, multipart 2MB), `.env.example`, `.gitignore`; frontend `utils/imageUrl.js`, `services/app/file.js`, `domains/pam/file`, `store/modules/booking.js`, `views/booking/*`, `LandingView`, `MyTicketsView`, `SettingsView`, `ComplaintForm`, `ComplaintTab`, `UserHeader`, `AdminView`, `DriverView`; tài liệu `TKCT` (84 endpoint), `NHAT_KY_LOI` (L-13), `HUONG_DAN_CAI_DAT` (`UPLOAD_DIR`), system-design §9.
+- **Thay đổi chính**: `POST /api/files/images` lưu `UPLOAD_DIR/yyyy/MM/uuid.ext` (magic bytes, ≤ 2MB), `/uploads/**` phục vụ tĩnh; cột ảnh chỉ nhận `/uploads/...` hoặc `/images/...`; `ImageMigrator` (khi khởi động) chuyển data URL cũ thành file; frontend ghép origin backend bằng helper `resolveImageUrl` (bỏ `/api` khỏi `VITE_API_BASE_URL`); booking store là nguồn duy nhất của luồng đặt vé, bỏ `sessionStorage` (chỉ còn `pam_login_notice` — thông báo tạm ở login).
+- **Lý do**: PYC mục 8, 9; system-design §3.9, §3.10; L-13.
+- **Ghi chú**: không có DDL. `UPLOAD_DIR` mặc định `./uploads` (tương đối thư mục chạy `java -jar`) — cần sao lưu cùng DB. AdminView hiện không có UI sửa logo/banner nhà xe, banners/popular routes không sửa được qua API → chưa có chỗ upload cho chúng (chỉ migrate dữ liệu cũ + hiển thị qua helper). Đã compile BE + build FE, chưa thử với DB thật.
+
+## 2026-12-10 — PYC-01 GĐ4b: tách component frontend
+
+- **Phạm vi**: `source_code/frontend/src` — `views/admin/{AdminView.vue,tabs/*,components/*}`, `views/driver/{DriverView.vue,components/*}`, `views/home/{LandingView.vue,components/*}`, `views/user/{MyTicketsView.vue,components/*}`, `components/BaseModal`, `utils/format.js`, `composables/useFormat.js`, `store/modules/auth.js`; `tai_lieu/.../system-design.md` §9.
+- **Thay đổi chính**: AdminView → 6 tab mới (Operators/Trips/Bookings/Users/Payments/Stats) + TripFormModal/VehicleFormModal; Driver → DriverTripList/TicketScanner/ManifestModal; Landing → HeroSearch/ShowcaseSections/ReviewsSection; MyTickets → TicketDetailModal/TicketStatusBadge; `logout()` gọi `useBookingStore().clear()`.
+- **Lý do**: refactor thuần, mỗi file < 800 dòng; component dùng chung (BaseModal, format).
+- **Ghi chú**: CSS dùng chung chuyển sang file không-scoped có prefix (`adminTab.css` `.adm-tab`, `driverShared.css` `.driver-page`, `landing.css` `.landing`). Chưa test tay — chỉ build + review tĩnh.
+
+## 2026-12-10 — PYC-01 hoàn tất code (tổng kết + dọn cuối)
+
+- **Phạm vi**: `source_code/sql/congthuctinhtoan/03_vip_eligibility.sql`, `source_code/sql/README.md`, `source_code/sql/DML/01_seed_data.sql` (header), `tai_lieu/05_kiem_thu/NHAT_KY_LOI.md` (L-15), `.claude/CLAUDE.md`, `.claude/rules/vue-style.md`.
+- **Thay đổi chính**: view VIP theo BR-07 mới (nạp ≥ 10tr hoặc ≥ 100 vé, bỏ total_trips) — L-15 đã sửa; README ghi seed dời theo ngày chạy; seed yêu cầu DDL 01→07; CLAUDE.md/vue-style cập nhật sau khi tách view (GĐ4b).
+- **Lý do**: đóng PYC-01 (GĐ1→GĐ5 xong code + tài liệu). `npm run build` và `mvn -B -q compile` sạch sau GĐ4b.
+- **Ghi chú**: chưa chạy với DB thật. User chạy DDL 04 (nếu cột ảnh còn `text`) → 05 → 06 → 07, đặt `COOKIE_SECURE=false` khi dev, backup DB + thư mục `UPLOAD_DIR` trước khi chạy bản mới (ImageMigrator). Còn mở: L-08 (giới hạn theo IP), L-12 (OTP chưa có kênh gửi, D-1). `PYC/` chưa có pyc_02.

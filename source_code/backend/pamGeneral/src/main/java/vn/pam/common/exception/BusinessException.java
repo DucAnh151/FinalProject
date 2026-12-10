@@ -36,4 +36,9 @@ public class BusinessException extends RuntimeException {
     public static BusinessException unauthorized(String message) {
         return new BusinessException(HttpStatus.UNAUTHORIZED, message);
     }
+
+    /** 429: đang bị khoá tạm / gửi OTP quá dày (BR-12, BR-19). */
+    public static BusinessException tooManyRequests(String message) {
+        return new BusinessException(HttpStatus.TOO_MANY_REQUESTS, message);
+    }
 }

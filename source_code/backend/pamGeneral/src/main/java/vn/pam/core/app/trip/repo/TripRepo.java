@@ -4,6 +4,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -40,8 +42,37 @@ public interface TripRepo extends JpaRepository<Trip, Long> {
     @EntityGraph(attributePaths = {FULL_GRAPH_ROUTE_ORIGIN, FULL_GRAPH_ROUTE_DEST, "operator", "vehicle.vehicleType", "assignedDriver"})
     Optional<Trip> findDetailById(Long id);
 
+    /** Admin: phân trang + tìm theo mã chuyến / tuyến / nhà xe + lọc trạng thái ('' = bỏ qua). */
     @EntityGraph(attributePaths = {FULL_GRAPH_ROUTE_ORIGIN, FULL_GRAPH_ROUTE_DEST, "operator", "vehicle.vehicleType", "assignedDriver"})
-    List<Trip> findTop100ByOrderByDepartureTimeDesc();
+    @Query(value = """
+            select t from Trip t
+            where (:status = '' or t.status = :status)
+              and (:q = '' or cast(t.id as string) like :q escape '!'
+                   or lower(t.operator.name) like :q escape '!'
+                   or lower(t.route.originProvince.name) like :q escape '!'
+                   or lower(t.route.destinationProvince.name) like :q escape '!')
+            order by t.departureTime desc, t.id desc
+            """,
+            countQuery = """
+            select count(t) from Trip t
+            where (:status = '' or t.status = :status)
+              and (:q = '' or cast(t.id as string) like :q escape '!'
+                   or lower(t.operator.name) like :q escape '!'
+                   or lower(t.route.originProvince.name) like :q escape '!'
+                   or lower(t.route.destinationProvince.name) like :q escape '!')
+            """)
+    Page<Trip> searchForAdmin(@Param("status") String status, @Param("q") String q, Pageable pageable);
+
+    /** BR-21: các giờ khởi hành đã sinh của một lịch chạy trong khoảng [from, to). */
+    @Query("select t.departureTime from Trip t where t.scheduleId = :scheduleId and t.departureTime >= :from and t.departureTime < :to")
+    List<Instant> findDepartureTimesBySchedule(@Param("scheduleId") Long scheduleId,
+                                               @Param("from") Instant from,
+                                               @Param("to") Instant to);
+
+    /** Xoá lịch chạy: chuyến đã sinh giữ nguyên, chỉ bỏ liên kết. */
+    @Modifying
+    @Query("update Trip t set t.scheduleId = null where t.scheduleId = :scheduleId")
+    int clearSchedule(@Param("scheduleId") Long scheduleId);
 
     @EntityGraph(attributePaths = {FULL_GRAPH_ROUTE_ORIGIN, FULL_GRAPH_ROUTE_DEST, "assignedDriver"})
     List<Trip> findTop30ByOperatorIdOrderByDepartureTimeDesc(Integer operatorId);

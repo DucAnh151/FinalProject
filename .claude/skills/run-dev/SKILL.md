@@ -33,7 +33,8 @@ cd source_code\backend
 copy .env.example .env
 #    DB_HOST, DB_PORT, DB_NAME=pam_travel, DB_USER, DB_PASSWORD,
 #    JWT_SECRET (>= 32 ký tự), JWT_EXPIRATION_MINUTES, PORT=3001,
-#    CORS_ALLOWED_ORIGINS=http://localhost:5173, OTP_EXPOSE_IN_RESPONSE=true (dev)
+#    CORS_ALLOWED_ORIGINS=http://localhost:5173, OTP_EXPOSE_IN_RESPONSE=true (dev),
+#    COOKIE_SECURE (true; false nếu dev qua http không phải localhost), UPLOAD_DIR=./uploads
 
 # 2. Frontend: tạo .env + cài dependency
 cd ..\frontend
@@ -111,10 +112,10 @@ cd source_code\frontend; npx vite --force
 | UI load được nhưng mọi API lỗi | Backend chưa chạy, hoặc `VITE_API_BASE_URL` sai | Chạy backend; kiểm `source_code\frontend\.env`; đổi `.env` của Vite **phải restart** dev server |
 | Lỗi CORS trên trình duyệt | Origin frontend khác `CORS_ALLOWED_ORIGINS` (hoặc backend chưa chạy) | Thêm origin vào biến, restart backend |
 | Network tab thấy `/api/api/...` | Path trong `services/app/*.js` có thêm `/api` | Bỏ `/api` — baseURL đã chứa sẵn |
-| Đang dùng thì bị đá về `/login` | Token hết hạn (`JWT_EXPIRATION_MINUTES`) / tài khoản bị khoá / API trả 401 | Đăng nhập lại; nếu vừa sửa backend, kiểm không trả 401 cho sai PIN/OTP |
+| Đang dùng thì bị đá về `/login` | Cookie phiên hết hạn (`JWT_EXPIRATION_MINUTES`) / đã đăng xuất / đổi mật khẩu / tài khoản bị khoá / API trả 401 | Đăng nhập lại; nếu vừa sửa backend, kiểm không trả 401 cho sai PIN/OTP |
 | 403 "Bạn không có quyền truy cập dữ liệu của người khác" | `userId` gửi lên khác người trong token | Frontend phải gửi `auth.user.id` |
 | Vite treo / "Failed to scan for dependencies" | Import thừa, sai alias `@/`, cache cũ | Skill `fix-vite-deps`, hoặc agent `vite-build-doctor` |
-| Đóng tab là mất đăng nhập | Phiên lưu `sessionStorage` (đúng thiết kế hiện tại) | Không phải bug |
+| Đăng nhập xong vẫn bị đá về `/login`, cookie không lưu | `COOKIE_SECURE=true` nhưng truy cập http không phải `localhost`, hoặc frontend/backend khác host (`SameSite=Strict`) | Đặt `COOKIE_SECURE=false` trong `.env`, restart; dùng cùng host `localhost` |
 
 ## Lưu ý Windows
 

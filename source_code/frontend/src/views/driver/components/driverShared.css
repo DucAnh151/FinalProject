@@ -1,0 +1,21 @@
+/* Style dùng chung các khối con của DriverView; mọi selector nằm dưới .driver-page (root DriverView). */
+.driver-page .content { padding: 1.75rem 2.5rem; max-width: 1100px; }
+.driver-page .page-header-row { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 1.5rem; }
+.driver-page .page-title { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 2px; }
+.driver-page .page-sub { font-size: 0.82rem; color: var(--muted); margin-top: 0.25rem; }
+.driver-page .btn-reload, .driver-page .btn-clear-trip {
+  background: none; border: 1.5px solid var(--line); color: var(--muted);
+  padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.82rem;
+  cursor: pointer; transition: all 0.15s;
+}
+.driver-page .btn-reload:hover, .driver-page .btn-clear-trip:hover { border-color: var(--accent); color: var(--accent); }
+.driver-page .btn-reload:disabled { opacity: 0.5; cursor: not-allowed; }
+.driver-page .state-box { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 0.75rem; padding: 3rem; color: var(--muted); }
+.driver-page .state-box.empty { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.driver-page .empty-icon { font-size: 2.5rem; }
+.driver-page .empty-title { font-size: 1rem; font-weight: 600; color: var(--text); }
+.driver-page .empty-sub { font-size: 0.82rem; }
+.driver-page .spinner { width: 24px; height: 24px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: drv-spin 0.7s linear infinite; }
+@keyframes drv-spin { to { transform: rotate(360deg); } }
+.driver-page .section-label { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 0.75rem; }
+.driver-page .mono { font-family: var(--font-mono, monospace); font-size: 0.75rem; color: var(--muted); }

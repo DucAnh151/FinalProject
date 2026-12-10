@@ -1,20 +1,24 @@
 package vn.pam.core.app.admin.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
+import vn.pam.common.model.PageSdo;
+import vn.pam.common.util.PageUtil;
 import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.AdminBookingSdo;
 import vn.pam.core.app.admin.model.AdminPaymentSdo;
 import vn.pam.core.app.admin.model.AdminStatsSdo;
+import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.repo.BookingRepo;
+import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.repo.PaymentRepo;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @Service
@@ -29,14 +33,20 @@ public class AdminReportServiceImpl implements AdminReportService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AdminBookingSdo> bookings() {
-        return bookingRepo.findTop200ByOrderByCreatedAtDesc().stream().map(adminMapper::toBooking).toList();
+    public PageSdo<AdminBookingSdo> bookings(Integer page, Integer size, String q, String status) {
+        int p = PageUtil.page(page);
+        int s = PageUtil.size(size);
+        Page<Booking> result = bookingRepo.searchForAdmin(PageUtil.orEmpty(status), PageUtil.likePattern(q), PageUtil.of(p, s));
+        return PageSdo.of(result, result.map(adminMapper::toBooking).getContent(), p, s);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<AdminPaymentSdo> payments() {
-        return paymentRepo.findTop100ByOrderByIdDesc().stream().map(adminMapper::toPayment).toList();
+    public PageSdo<AdminPaymentSdo> payments(Integer page, Integer size, String q, String status) {
+        int p = PageUtil.page(page);
+        int s = PageUtil.size(size);
+        Page<Payment> result = paymentRepo.searchForAdmin(PageUtil.orEmpty(status), PageUtil.likePattern(q), PageUtil.of(p, s));
+        return PageSdo.of(result, result.map(adminMapper::toPayment).getContent(), p, s);
     }
 
     @Override

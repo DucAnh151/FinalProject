@@ -60,7 +60,7 @@ public class WalletController {
 
 ## Kiểm quyền (BẮT BUỘC)
 
-JWT là thật: `JwtAuthenticationFilter` nạp lại user từ DB mỗi request (khoá tài khoản / đổi role có hiệu lực ngay).
+JWT là thật: nằm trong **cookie HttpOnly `pam_token`** (không còn header Bearer, response không còn `token`); `JwtAuthenticationFilter` nạp lại user từ DB mỗi request và so claim `ver` với `users.token_version` (khoá tài khoản / đổi role / đăng xuất / đổi mật khẩu có hiệu lực ngay). Sai mật khẩu/PIN dùng `AttemptLimiter` (5 lần → khoá 15 phút, `BusinessException.tooManyRequests` → 429); OTP qua `OtpService` (hash, 1 lần). Ghi cookie qua `AuthCookie`.
 
 - API nhận `userId` (body/query/path) → `currentUser.assertSelf(userId)` (khác người trong token → 403), dùng **giá trị trả về** làm userId thật. Chỗ admin được xem hộ → `assertSelfOrAdmin`.
 - API không nhận `userId` → `currentUser.id()`; service phải kiểm bản ghi thuộc user đó (vd. `updatePassengers(id, currentUser.id(), sdi)`).

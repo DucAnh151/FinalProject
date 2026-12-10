@@ -16,13 +16,13 @@ public class LoyaltyServiceImpl implements LoyaltyService {
     @Override
     public void addTicketsAndEvaluate(User user, int newTickets) {
         user.setTotalTickets(user.ticketCount() + newTickets);
-        evaluateByTrips(user);
+        evaluateByTickets(user);
     }
 
     @Override
-    public void evaluateByTrips(User user) {
-        if (user.ticketCount() >= BusinessRule.VIP_TICKET_THRESHOLD
-                || user.tripCount() >= BusinessRule.VIP_TICKET_THRESHOLD) {
+    public void evaluateByTickets(User user) {
+        // BR-07 (PYC-01): ≥ 100 vé CONFIRMED; số chuyến không còn là điều kiện
+        if (user.ticketCount() >= BusinessRule.VIP_TICKET_THRESHOLD) {
             user.setLoyaltyTier(AppStatus.Loyalty.VIP);
         }
     }

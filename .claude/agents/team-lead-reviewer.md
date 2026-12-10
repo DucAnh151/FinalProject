@@ -43,7 +43,7 @@ git status && git diff
 
 ### A. Khớp nghiệp vụ & BR (quan trọng nhất)
 - [ ] Code đáp ứng ĐỦ Acceptance Criteria trong System Design.
-- [ ] Từng BR liên quan triển khai **đúng con số** và dùng hằng trong `BusinessRule.java`: lock 5 phút (BR-01), tối đa 5 ghế (BR-02), hoàn 90% làm tròn xuống (BR-04), đóng bán 60 phút (BR-06), VIP ≥ 10tr hoặc ≥ 10 vé (BR-07), giá VIP 80% `HALF_UP` (BR-08). Sai số là CRITICAL.
+- [ ] Từng BR liên quan triển khai **đúng con số** và dùng hằng trong `BusinessRule.java`: lock 5 phút (BR-01), tối đa 5 ghế (BR-02), hoàn 90% làm tròn xuống (BR-04), đóng bán 60 phút (BR-06), VIP ≥ 10tr hoặc ≥ 100 vé (BR-07), khoá 5 lần/15 phút (BR-19), giá VIP 80% `HALF_UP` (BR-08). Sai số là CRITICAL.
 - [ ] Thứ tự áp dụng giảm giá/phí đúng (giảm VIP khi tính `total_amount`; hoàn tiền tính trên tiền đã thanh toán).
 - [ ] Phân quyền đúng role, kiểm trong service bằng role từ DB: ADMIN không đặt vé (BR-13), Admin chỉ CRUD CUSTOMER/DRIVER (BR-14), chỉ DRIVER được phân công confirm CASH (BR-10), DRIVER không có PIN (BR-17).
 - [ ] Nhất quán với phần đã có (đặt tên, format response, cách gọi API, cấu trúc view).
@@ -85,7 +85,7 @@ grep -nE 'lang="ts"|console\.log|fetch\(|axios\.create|localhost:3001' <file .vu
 - [ ] Diff tối thiểu — không format lại code cũ ngoài phạm vi.
 - [ ] Không hard-code secret; biến env mới đã vào `.env.example` tương ứng.
 - [ ] Không log password/PIN/OTP/token; 500 không lộ chi tiết.
-- [ ] Đụng auth/OTP/PIN/thanh toán → Dev đã nêu nợ liên quan (rate limit, OTP plaintext, token ở `sessionStorage`).
+- [ ] Đụng auth/OTP/PIN/thanh toán → Dev đã nêu nợ liên quan (chưa giới hạn theo IP, `OTP_EXPOSE_IN_RESPONSE` dev, cookie phiên `COOKIE_SECURE`).
 
 ### E. Test
 - [ ] Test **KHÔNG bắt buộc** và **KHÔNG chặn merge** — dự án chưa có test. Chỉ yêu cầu test khi user yêu cầu rõ.

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import vn.pam.common.exception.BusinessException;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Truy cập user đang đăng nhập. API cũ nhận userId/driverId từ client;
@@ -26,6 +27,12 @@ public class CurrentUser {
 
     public Long id() {
         return get().id();
+    }
+
+    /** Id người gọi nếu đã đăng nhập (endpoint công khai như đăng xuất). */
+    public Optional<Long> optionalId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof AuthUser user ? Optional.of(user.id()) : Optional.empty();
     }
 
     /** userId client gửi phải trùng người đang đăng nhập. */

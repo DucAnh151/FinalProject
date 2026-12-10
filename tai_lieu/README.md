@@ -13,4 +13,6 @@ Tổ chức theo các bước của quy trình hồ sơ yêu cầu (mẫu PBH). 
 | 6 | [06_ban_giao](06_ban_giao/HUONG_DAN_CAI_DAT.md) | Hướng dẫn cài đặt & chạy, [biên bản bàn giao](06_ban_giao/BAN_GIAO_NGHIEM_THU.md) |
 | — | [NHAT_KY_QUYET_DINH.md](NHAT_KY_QUYET_DINH.md) | Các quyết định đã chốt và lý do |
 
+Task đã làm: [PYC-01 — nâng cấp nghiệp vụ & bảo mật](04_thiet_ke/tasks/PYC-01-nang-cap-nghiep-vu/system-design.md) (yêu cầu gốc `PYC/pyc_01.md`).
+
 Task nghiệp vụ mới: tạo `04_thiet_ke/tasks/<Task-ID>-<slug>/system-design.md` từ mẫu.

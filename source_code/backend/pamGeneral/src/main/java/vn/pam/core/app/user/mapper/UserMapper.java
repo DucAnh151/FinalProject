@@ -8,10 +8,6 @@ import vn.pam.core.app.user.model.UserSdo;
 public class UserMapper {
 
     public UserSdo toSdo(User u) {
-        return toSdo(u, null);
-    }
-
-    public UserSdo toSdo(User u, String token) {
         return new UserSdo(
                 u.getId(),
                 u.getFullName(),
@@ -23,7 +19,6 @@ public class UserMapper {
                 u.tier(),
                 u.ticketCount(),
                 u.tripCount(),
-                u.getPaymentPin() != null,
-                token);
+                u.getPaymentPin() != null);
     }
 }

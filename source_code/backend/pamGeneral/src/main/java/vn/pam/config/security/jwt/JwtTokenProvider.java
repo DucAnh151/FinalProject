@@ -19,6 +19,10 @@ import java.util.Optional;
 public class JwtTokenProvider {
 
     private static final int MIN_SECRET_BYTES = 32;
+    private static final String VERSION_CLAIM = "ver";
+
+    public record TokenClaims(Long userId, int version) {
+    }
 
     private final SecretKey key;
     private final long expirationMinutes;
@@ -32,22 +36,29 @@ public class JwtTokenProvider {
         this.expirationMinutes = props.expirationMinutes();
     }
 
-    public String generate(Long userId, String role) {
+    public long expirationMinutes() {
+        return expirationMinutes;
+    }
+
+    /** {@code version} = users.token_version: tăng khi đăng xuất / đổi mật khẩu → token cũ hết hiệu lực. */
+    public String generate(Long userId, String role, int version) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("role", role)
+                .claim(VERSION_CLAIM, version)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expirationMinutes, ChronoUnit.MINUTES)))
                 .signWith(key)
                 .compact();
     }
 
-    /** Trả userId nếu token hợp lệ và chưa hết hạn. */
-    public Optional<Long> parseUserId(String token) {
+    /** Trả userId + version nếu token hợp lệ và chưa hết hạn. */
+    public Optional<TokenClaims> parse(String token) {
         try {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-            return Optional.of(Long.valueOf(claims.getSubject()));
+            Integer version = claims.get(VERSION_CLAIM, Integer.class);
+            return Optional.of(new TokenClaims(Long.valueOf(claims.getSubject()), version != null ? version : 0));
         } catch (JwtException | IllegalArgumentException e) {
             log.debug("[Jwt] token không hợp lệ: {}", e.getMessage());
             return Optional.empty();

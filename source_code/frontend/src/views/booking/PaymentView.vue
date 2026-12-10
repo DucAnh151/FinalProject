@@ -146,7 +146,7 @@
               <div v-for="ticket in tickets" :key="ticket.id" class="ticket-card-success">
                 <div class="ticket-header-success">{{ ui.t.payment.ticketLabel }}{{ ticket.id }}</div>
                 <div class="qr-box">
-                  <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(ticket.qrCode)}`" alt="QR Vé" class="qr-img" />
+                  <TicketQr :value="ticket.qrCode" class="qr-img" />
                 </div>
                 <div class="ticket-qr-code">{{ ticket.qrCode }}</div>
               </div>
@@ -198,6 +198,7 @@
 </template>
 
 <script setup>
+import TicketQr from '@/components/TicketQr/TicketQr.vue'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
@@ -221,18 +222,11 @@ function loadPaymentData() {
       totalPrice: bookStore.totalPrice,
     }
   }
-  const saved = sessionStorage.getItem('payment_data')
-  if (saved) {
-    const parsed = JSON.parse(saved)
-    // Normalize: đảm bảo bookingId luôn có (MyTicketsView lưu .id hoặc .bookingId)
-    if (!parsed.bookingId && parsed.id) parsed.bookingId = parsed.id
-    return parsed
-  }
   return null
 }
 
 const paymentData     = ref(loadPaymentData())
-// Redirect if no data (after store + sessionStorage both empty)
+// Redirect if no data (store trống)
 if (!paymentData.value) {
   router.push('/')
 }
@@ -329,9 +323,6 @@ async function initPayment() {
 function clearBookingSession() {
   const bookStore = useBookingStore()
   bookStore.clear()
-  sessionStorage.removeItem('current_booking')
-  sessionStorage.removeItem('payment_data')
-  sessionStorage.removeItem('booking_seats')
 }
 
 async function confirmPayment() {

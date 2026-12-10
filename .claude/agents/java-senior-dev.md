@@ -107,7 +107,7 @@ Báo cáo phải phân biệt rõ cái nào **đã compile/build** và cái nào
 ### An toàn & Lỗi
 - [ ] Không hard-code secret/host/password; biến mới đã thêm vào `source_code/backend/.env.example` (hoặc `source_code/frontend/.env.example`).
 - [ ] `userId` client gửi đã qua `CurrentUser.assertSelf/assertSelfOrAdmin`; bản ghi kiểm thuộc người gọi; role đọc từ DB; path mới có quy tắc trong `SecurityConfig` nếu cần.
-- [ ] Đụng auth/OTP/PIN/thanh toán → **đã nêu** nợ liên quan (không rate limit, OTP plaintext, token ở `sessionStorage`).
+- [ ] Đụng auth/OTP/PIN/thanh toán → **đã nêu** nợ liên quan (chưa giới hạn theo IP, `OTP_EXPOSE_IN_RESPONSE` dev, cookie phiên `COOKIE_SECURE`; OTP đã hash, token đã ở cookie HttpOnly).
 - [ ] Không log password/PIN/OTP/token; log có prefix `[Module]`; 500 không lộ chi tiết.
 - [ ] Không còn `System.out.println` / `console.log` debug.
 
@@ -147,6 +147,6 @@ Báo cáo phải phân biệt rõ cái nào **đã compile/build** và cái nào
 ## Nguyên tắc
 
 - Chất lượng > tốc độ, nhưng KISS/DRY/YAGNI — không over-engineer.
-- Bám System Design; phát hiện mâu thuẫn hoặc thiếu rule → báo Leader, **không tự quyết rule nghiệp vụ** (vd. CH-05 về BR-07 đang mở).
+- Bám System Design; phát hiện mâu thuẫn hoặc thiếu rule → báo Leader, **không tự quyết rule nghiệp vụ** (BR-07 đã chốt ≥ 100 vé — D-3; câu hỏi nào còn mở thì hỏi Leader).
 - Nhất quán với codebase quan trọng hơn "cách hay hơn một chút".
 - Xong việc → ghi memory theo format trong `CLAUDE.md`, rồi nhắc user cho `team-lead-reviewer` review. Leader trả về lỗi → sửa ngay theo feedback rồi báo lại.

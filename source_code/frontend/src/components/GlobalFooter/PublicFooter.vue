@@ -26,6 +26,7 @@
         <a href="tel:19006067">1900 6067</a>
         <a href="mailto:support@pamtravel.vn">support@pamtravel.vn</a>
         <a href="#offers">{{ t.offers }}</a>
+        <RouterLink to="/quy-dinh">{{ t.policies }}</RouterLink>
       </section>
 
       <section>
@@ -44,6 +45,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 
 const props = defineProps({
   dark: { type: Boolean, default: false },
@@ -59,6 +61,7 @@ const copy = {
     steps: 'Quy trình đặt vé',
     support: 'Hỗ trợ',
     offers: 'Ưu đãi',
+    policies: 'Quy định',
     office: 'Văn phòng',
     made: 'Đồ án đặt vé xe khách trực tuyến',
   },
@@ -70,6 +73,7 @@ const copy = {
     steps: 'Booking flow',
     support: 'Support',
     offers: 'Offers',
+    policies: 'Policies',
     office: 'Office',
     made: 'Online bus ticketing final project',
   },

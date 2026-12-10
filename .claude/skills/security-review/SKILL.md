@@ -331,18 +331,19 @@ Checklist trên là chuẩn chung. Trạng thái thật của dự án (backend 
 | 2. Validate input | Trong service, ném `BusinessException.badRequest(...)` | Luôn validate ở service, không chỉ UI |
 | 3. SQL injection | Spring Data JPA (derived query/JPQL/native có `:param`); route `POST /query` cũ **đã bỏ** | Không nối chuỗi vào `@Query`/`createNativeQuery` |
 | 4. Auth/Authz | **Có** JWT (`JwtAuthenticationFilter` nạp lại user mỗi request), role ở `SecurityConfig`, chống IDOR bằng `CurrentUser.assertSelf/assertSelfOrAdmin` | Endpoint mới: kiểm path rơi vào quy tắc nào; API nhận `userId` phải `assertSelf`; BR theo role kiểm trong service bằng role từ DB |
-| 5. XSS | Vue escape mặc định; JWT nằm ở `sessionStorage` (L-10) nên XSS = lộ token | Không `v-html` dữ liệu user chưa sanitize |
-| 6. CSRF | Tắt (`csrf.disable()`) — hợp lý vì auth bằng Bearer header, không cookie | Chỉ xem lại nếu chuyển sang cookie |
-| 7. Rate limiting | **Không có** (L-08) | Đề xuất filter / `bucket4j` cho login, OTP, PIN khi user muốn siết |
+| 5. XSS | Vue escape mặc định; JWT ở cookie HttpOnly nên XSS không đọc được token (L-10 đã sửa) nhưng vẫn gọi được API bằng cookie của nạn nhân | Không `v-html` dữ liệu user chưa sanitize |
+| 6. CSRF | `csrf.disable()` nhưng phiên là cookie → giảm thiểu bằng `SameSite=Strict` + CORS chỉ cho origin cấu hình (PYC-01 §3.1) | Không hạ `SameSite`, không mở CORS `*`; thêm origin → cân nhắc lại CSRF |
+| 7. Rate limiting | Có khoá theo tài khoản (BR-19: 5 lần → 15 phút) và OTP (5 lần huỷ mã, chờ 60 giây); **chưa** theo IP (L-08 còn một phần) | Đề xuất filter / `bucket4j` theo IP khi user muốn siết |
 | 8. Lộ dữ liệu | Response là record `XxxSdo` qua mapper; 500 → `"Lỗi server"` | Không trả entity JPA (lộ `passwordHash`, `paymentPin`); không log PIN/OTP/token |
 | 9. Dependency | Maven (parent pom) + npm (`source_code/frontend`) | Không tự nâng major (xem `dependency-hygiene.md`) |
 
 Thêm cho dự án này:
-- **PIN / OTP** (BR-11, BR-12): PIN bcrypt (`BCryptPasswordEncoder(10)`, đọc được hash `$2b$` cũ); OTP 6 số từ `OtpUtil` (SecureRandom, so sánh hằng thời gian), hạn 5 phút theo **giờ server**. OTP đang lưu plaintext trong `notifications.content` (L-09). `OTP_EXPOSE_IN_RESPONSE` phải `false` ở production.
+- **PIN / OTP** (BR-11, BR-12): PIN bcrypt (`BCryptPasswordEncoder(10)`, đọc được hash `$2b$` cũ); OTP 6 số từ `OtpUtil` (SecureRandom, so sánh hằng thời gian), hạn 5 phút theo **giờ server**. OTP lưu bcrypt-hash ở `otp_codes`, dùng 1 lần, sai 5 lần huỷ mã, chờ 60 giây giữa 2 lần xin (L-09 đã sửa). `OTP_EXPOSE_IN_RESPONSE` phải `false` ở production (khi đó chưa có kênh gửi OTP — D-1).
 - **Sai PIN/OTP/mật khẩu hiện tại → 400**, không 401 (401 làm frontend đăng xuất). Đăng nhập sai vẫn là 401.
 - **Tiền** (BR-04, BR-09): mọi thay đổi số dư đi qua `WalletService.credit/debit` sau `UserRepo.findByIdForUpdate`, trong `@Transactional`; giữ ghế bằng `TripSeatStatusRepo.tryLockSeat`.
 - **CORS**: giới hạn theo `CORS_ALLOWED_ORIGINS` (mặc định `http://localhost:5173`).
-- **QR vé**: đang gửi mã vé tới `api.qrserver.com` (L-05) — code mới dùng `qrcode` tại trình duyệt.
+- **QR vé**: sinh tại trình duyệt bằng `qrcode` (`components/TicketQr`, L-05 đã sửa) — không gửi mã vé ra ngoài.
+- **Upload ảnh**: `POST /api/files/images` chỉ PNG/JPEG/WebP ≤ 2 MB, kiểm magic bytes; không tin Content-Type/đuôi file; file ở `UPLOAD_DIR`.
 - **Đăng nhập** phân biệt "Tài khoản không tồn tại" / "Mật khẩu không đúng" (`AuthServiceImpl.login`) → dò được user tồn tại; gộp message là thay đổi hành vi UI, hỏi user trước.
 
 Sửa những mục kiến trúc trên là thay đổi lớn → **hỏi user trước**, nhưng **phải nêu** khi làm việc trong phạm vi liên quan.

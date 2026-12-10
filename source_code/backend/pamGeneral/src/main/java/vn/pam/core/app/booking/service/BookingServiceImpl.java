@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
 import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
+import vn.pam.common.util.MoneyUtil;
 import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.entity.BookingSeat;
 import vn.pam.core.app.booking.mapper.BookingMapper;
@@ -13,6 +14,7 @@ import vn.pam.core.app.booking.model.*;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.booking.repo.BookingSeatRepo;
 import vn.pam.core.app.fleet.repo.SeatRepo;
+import vn.pam.core.app.notification.service.NotificationService;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.route.entity.RouteStop;
 import vn.pam.core.app.route.repo.RouteStopRepo;
@@ -22,7 +24,6 @@ import vn.pam.core.app.trip.repo.TripRepo;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.entity.User;
 import vn.pam.core.app.user.repo.UserRepo;
-import vn.pam.core.app.user.service.LoyaltyService;
 import vn.pam.core.app.user.service.UserLookup;
 import vn.pam.core.app.wallet.service.WalletService;
 
@@ -49,10 +50,10 @@ public class BookingServiceImpl implements BookingService {
     private final RouteStopRepo routeStopRepo;
     private final UserRepo userRepo;
     private final UserLookup userLookup;
-    private final LoyaltyService loyaltyService;
     private final WalletService walletService;
     private final BookingMapper bookingMapper;
     private final BookingReleaser bookingReleaser;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -176,6 +177,8 @@ public class BookingServiceImpl implements BookingService {
                     .longValue();
             walletService.credit(userId, refundAmount, AppStatus.WalletTxn.REFUND,
                     "Hoàn tiền 90% hủy vé #" + bookingId + " (" + paid.get().getGateway() + ")", bookingId);
+            notificationService.notifyUser(userId, AppStatus.NotificationType.REFUND, "Hoàn tiền hủy vé",
+                    "Đã hoàn " + MoneyUtil.format(refundAmount) + "đ vào ví do hủy vé #" + bookingId + " (giữ lại phí hủy 10%).");
         }
 
         bookingReleaser.release(booking);
@@ -199,8 +202,8 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus(AppStatus.Booking.COMPLETED);
 
         User user = userLookup.requireForUpdate(userId);
+        // Số chuyến chỉ để thống kê, không còn là điều kiện VIP (BR-07, PYC-01)
         user.setTotalTrips(user.tripCount() + 1);
-        loyaltyService.evaluateByTrips(user);
         return new BookingStatusSdo(true, bookingId, booking.getStatus());
     }
 

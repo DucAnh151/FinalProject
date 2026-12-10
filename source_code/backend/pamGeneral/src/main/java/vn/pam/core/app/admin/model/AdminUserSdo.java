@@ -14,5 +14,8 @@ public record AdminUserSdo(
         @JsonProperty("isActive") Boolean isActive,
         @JsonInclude(JsonInclude.Include.NON_NULL) Instant createdAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) Long walletBalance,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String loyaltyTier) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String loyaltyTier,
+        // BR-19: chỉ có giá trị khi đang bị khoá tạm
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant loginLockedUntil,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant pinLockedUntil) {
 }

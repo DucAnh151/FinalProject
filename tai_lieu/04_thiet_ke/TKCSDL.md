@@ -41,7 +41,10 @@ Index: `UNIQUE (slug)`
 | `is_active` | BOOLEAN |  | `true` |  |
 | `banner_url` | TEXT | ✔ |  |  |
 | `description` | TEXT | ✔ |  |  |
-| `rating` | DECIMAL(2,1) | ✔ | `5.0` |  |
+| `rating` | DECIMAL(2,1) | ✔ | `NULL` |  |
+| `review_count` | INT |  | `0` |  |
+
+`rating` = trung bình `reviews.rating` của mọi chuyến thuộc nhà xe (làm tròn 1 chữ số), do backend tính lại khi có đánh giá mới (DDL/06, PYC-01 §3.6); `NULL` = chưa có đánh giá.
 
 ### `vehicle_types`
 
@@ -71,6 +74,11 @@ Index: `UNIQUE (slug)`
 | `total_tickets` | INTEGER | ✔ | `0` |  |
 | `total_trips` | INTEGER | ✔ | `0` |  |
 | `wallet_balance` | BIGINT | ✔ | `0` |  |
+| `failed_login_count` | INT |  | `0` | Số lần sai mật khẩu liên tiếp (DDL/05, BR-19) |
+| `login_locked_until` | DATETIME(6) (UTC) | ✔ |  | Khoá đăng nhập đến thời điểm này (DDL/05) |
+| `failed_pin_count` | INT |  | `0` | Số lần sai PIN liên tiếp (DDL/05, BR-19) |
+| `pin_locked_until` | DATETIME(6) (UTC) | ✔ |  | Khoá PIN đến thời điểm này (DDL/05) |
+| `token_version` | INT |  | `0` | Tăng khi đăng xuất / đổi mật khẩu → JWT cũ mất hiệu lực (DDL/05) |
 
 Index: `UNIQUE (phone_number)` · `UNIQUE (email)`
 
@@ -136,8 +144,26 @@ Index: `UNIQUE (route_id, stop_order)`
 | `price_override` | INTEGER | ✔ |  |  |
 | `status` | VARCHAR(20) |  | `'OPEN'` |  |
 | `assigned_driver_id` | BIGINT | ✔ |  | FK → users.id |
+| `schedule_id` | BIGINT | ✔ |  | FK → trip_schedules.id (chuyến do lịch chạy sinh ra; DDL/06) |
 
-Index: `(route_id, departure_time)`
+Index: `(route_id, departure_time)`, `UNIQUE (schedule_id, departure_time)` (chống sinh trùng, BR-21)
+
+### `trip_schedules` (DDL/06, BR-21)
+
+| Cột | Kiểu | Null | Mặc định | Khoá |
+|---|---|:-:|---|---|
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
+| `route_id` | INT |  |  | FK → routes.id |
+| `vehicle_id` | INT |  |  | FK → vehicles.id |
+| `operator_id` | INT |  |  | FK → operators.id |
+| `departure_time` | TIME |  |  | giờ khởi hành theo giờ VN |
+| `days_of_week` | VARCHAR(20) |  |  | `1,2,...,7` (1 = Thứ hai) |
+| `price_override` | INT | ✔ |  |  |
+| `assigned_driver_id` | BIGINT | ✔ |  | FK → users.id |
+| `is_active` | BOOLEAN |  | `true` |  |
+| `valid_from` | DATE | ✔ |  | ngày VN |
+| `valid_to` | DATE | ✔ |  | ngày VN |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
 
 ### `trip_seat_status`
 
@@ -200,7 +226,7 @@ Index: `UNIQUE (gateway_txn_id)`
 |---|---|:-:|---|---|
 | `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
-| `payment_id` | BIGINT |  |  | FK → payments.id |
+| `payment_id` | BIGINT | ✔ |  | FK → payments.id (NULL khi hoàn theo khiếu nại PAID_BUT_PENDING chưa có payment; DDL/07) |
 | `amount` | INTEGER |  |  |  |
 | `refund_rate` | DECIMAL(3,2) |  |  |  |
 | `status` | VARCHAR(15) |  | `'PENDING'` |  |
@@ -241,10 +267,30 @@ Index: `UNIQUE (booking_id, user_id)`
 |---|---|:-:|---|---|
 | `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `user_id` | BIGINT |  |  | FK → users.id |
-| `type` | VARCHAR(30) |  |  |  |
+| `type` | VARCHAR(30) |  |  | `ADMIN_MESSAGE` / `BOOKING_CONFIRMED` / `REFUND` |
+| `title` | VARCHAR(200) | ✔ |  | DDL/06 |
 | `content` | TEXT |  |  |  |
+| `sender_id` | BIGINT | ✔ |  | FK → users.id (admin gửi; NULL = hệ thống) — DDL/06 |
 | `is_read` | BOOLEAN |  | `false` |  |
 | `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
+
+### `otp_codes` (DDL/05, BR-12)
+
+OTP thanh toán / nạp ví / quên mật khẩu — tách khỏi `notifications`; **không** lưu OTP nguyên văn.
+
+| Cột | Kiểu | Null | Mặc định | Khoá |
+|---|---|:-:|---|---|
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
+| `user_id` | BIGINT |  |  | FK → users.id |
+| `purpose` | VARCHAR(30) |  |  | `PAYMENT` / `TOPUP` / `RESET_PASSWORD` |
+| `code_hash` | VARCHAR(100) |  |  | bcrypt của OTP |
+| `payload` | TEXT | ✔ |  | JSON dữ liệu đi kèm (paymentId, amount…) |
+| `attempt_count` | INT |  | `0` | Sai 5 lần → huỷ mã |
+| `expires_at` | DATETIME(6) (UTC) |  |  | `created_at` + 5 phút |
+| `used_at` | DATETIME(6) (UTC) | ✔ |  | Đã dùng (1 lần) |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
+
+Index: `(user_id, purpose, created_at)`
 
 ### `wallet_transactions`
 
@@ -291,3 +337,34 @@ Index: `UNIQUE (booking_id, user_id)`
 | `question` | VARCHAR(500) | ✔ |  |  |
 | `answer` | TEXT |  |  |  |
 | `category` | VARCHAR(50) | ✔ |  |  |
+
+### `complaints` (DDL/07, BR-20)
+
+| Cột | Kiểu | Null | Mặc định | Khoá |
+|---|---|:-:|---|---|
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
+| `booking_id` | BIGINT |  |  | FK → bookings.id |
+| `user_id` | BIGINT |  |  | FK → users.id (người khiếu nại) |
+| `type` | VARCHAR(30) |  |  | `PAID_BUT_PENDING` / `TRIP_CANCELLED_BY_OPERATOR` / `FORCE_MAJEURE` |
+| `reason` | TEXT |  |  |  |
+| `image_url` | MEDIUMTEXT | ✔ |  | data URL base64 (tạm), GĐ4 chuyển thành đường dẫn file |
+| `claimed_amount` | INT | ✔ |  | Số khách khai đã trả (PAID_BUT_PENDING) |
+| `status` | VARCHAR(15) |  | `'PENDING'` | `PENDING` / `APPROVED` / `REJECTED` |
+| `refund_amount` | INT | ✔ |  | Số tiền admin hoàn |
+| `admin_note` | TEXT | ✔ |  |  |
+| `handled_by` | BIGINT | ✔ |  | FK → users.id (admin) |
+| `created_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
+| `handled_at` | DATETIME(6) (UTC) | ✔ |  |  |
+
+Index: `(booking_id, status)`, `(user_id, created_at)`, `(status, created_at)`.
+
+### `policies` (DDL/07)
+
+| Cột | Kiểu | Null | Mặc định | Khoá |
+|---|---|:-:|---|---|
+| `id` | BIGINT AUTO_INCREMENT |  |  | PK |
+| `slug` | VARCHAR(50) |  |  | UNIQUE (`quy-che`, `hoan-tien`, `khieu-nai`) |
+| `title` | VARCHAR(200) |  |  |  |
+| `content` | TEXT |  |  | Văn bản thuần |
+| `updated_at` | DATETIME(6) (UTC) |  | `UTC_TIMESTAMP(6)` |  |
+| `updated_by` | BIGINT | ✔ |  | FK → users.id |

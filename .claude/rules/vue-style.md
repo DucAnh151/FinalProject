@@ -17,7 +17,7 @@
 | Chuỗi giao diện | `locales/{vi,en}.js` (đọc qua `useUiStore().t`) |
 | CSS chung / biến màu | `style/global.css` |
 
-Chưa có `composables/` hay `utils/format.js` — tạo khi thật sự có ≥ 2 nơi dùng chung.
+Format tiền/ngày: `utils/format.js` (qua `composables/useFormat.js` để theo ngôn ngữ). Modal: `components/BaseModal`. Composable mới chỉ tạo khi có ≥ 2 nơi dùng chung.
 
 ## Single File Component
 
@@ -67,11 +67,11 @@ Chưa có `composables/` hay `utils/format.js` — tạo khi thật sự có ≥
 
 ## State — Pinia
 
-- 3 store hiện có: `useAuthStore` (user + JWT), `useBookingStore` (luồng đặt vé đang diễn ra, lưu `localStorage['pam_booking']`), `useUiStore` (dark mode, ngôn ngữ).
+- 3 store hiện có: `useAuthStore` (user trong bộ nhớ; phiên là cookie HttpOnly), `useBookingStore` (luồng đặt vé đang diễn ra, lưu `localStorage['pam_booking']`), `useUiStore` (dark mode, ngôn ngữ).
 - State **dùng chung nhiều view** → store. State chỉ của 1 view → `ref`/`reactive` trong component.
-- Thông tin user và phiên: **chỉ đọc/ghi qua `useAuthStore`**. Không `sessionStorage.getItem('pam_user')` trong component — key `pam_user` là chi tiết nội bộ của `store/modules/auth.js` và `utils/http/axios.js`.
+- Thông tin user và phiên: **chỉ đọc/ghi qua `useAuthStore`**. Token nằm ở cookie HttpOnly (JS không thấy); không lưu phiên vào `sessionStorage`/`localStorage`. Mở app → `restore()` gọi `GET /auth/me`.
 - Store dùng **option syntax** (`defineStore('auth', { state, getters, actions })`) theo code hiện có — đừng trộn setup syntax.
-- Action đổi dữ liệu user phải gọi `this.setUser(...)` (cập nhật `this.user` + `sessionStorage`, giữ lại `token` khi API không trả token) — xem `updateProfile`, `updateAvatar`.
+- Action đổi dữ liệu user phải gọi `this.setUser(...)` (cập nhật `this.user`) — xem `updateProfile`, `updateAvatar`.
 
 ## Router & phân quyền
 
@@ -81,7 +81,7 @@ Chưa có `composables/` hay `utils/format.js` — tạo khi thật sự có ≥
   - `disallowRoles: [...]` — chặn role khỏi luồng (BR-13: luồng đặt vé có `['ADMIN']`, `/search` có `['ADMIN', 'DRIVER']`).
   - `guestOnly: true` — chỉ cho khách chưa đăng nhập (login/register).
 - Logic guard nằm ở `router/routerGuards.js` (`setupRouterGuards`). Thêm loại `meta` mới → sửa ở đó.
-- Guard ở router là lớp UX, **không phải** bảo mật — backend tự kiểm quyền bằng JWT + `SecurityConfig`.
+- Guard ở router là lớp UX, **không phải** bảo mật — backend tự kiểm quyền bằng JWT (cookie) + `SecurityConfig`.
 
 ## Hiển thị dữ liệu
 
@@ -96,7 +96,7 @@ Chưa có `composables/` hay `utils/format.js` — tạo khi thật sự có ≥
 - Không `v-html` với dữ liệu từ user/API khi chưa sanitize.
 - Không hard-code token, URL môi trường (dùng `import.meta.env.VITE_*`), không commit `source_code/frontend/.env`.
 - Chỉ biến prefix `VITE_` được expose ra client — không đặt secret vào đó.
-- Không gửi mã vé / dữ liệu người dùng ra dịch vụ ngoài. QR mới → dùng thư viện `qrcode` có sẵn (chỗ cũ dùng `api.qrserver.com` là nợ L-05).
+- Không gửi mã vé / dữ liệu người dùng ra dịch vụ ngoài. QR vé dùng component `components/TicketQr` (thư viện `qrcode`, L-05 đã sửa) — không thêm dịch vụ QR ngoài.
 - Xoá `console.log` trước khi báo xong.
 
 ## Import

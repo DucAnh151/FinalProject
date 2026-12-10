@@ -2,7 +2,7 @@
 -- Pam Travel — VIEW v_operator_rating (MariaDB)
 -- Điểm đánh giá thực tế của nhà xe tính từ reviews (BR-16: chỉ trip COMPLETED
 -- + booking CONFIRMED mới được đánh giá, nên mọi review trong bảng đều hợp lệ),
--- đặt cạnh cột operators.rating (giá trị hiển thị, mặc định 5.0) để so sánh.
+-- đặt cạnh cột operators.rating (lưu sẵn, cập nhật khi có đánh giá mới; NULL = chưa có) để so sánh.
 -- Idempotent: CREATE OR REPLACE.
 -- ============================================================
 

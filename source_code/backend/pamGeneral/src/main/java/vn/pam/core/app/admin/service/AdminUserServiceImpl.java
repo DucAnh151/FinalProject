@@ -1,18 +1,22 @@
 package vn.pam.core.app.admin.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
 import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
+import vn.pam.common.model.PageSdo;
 import vn.pam.common.model.PatchBody;
+import vn.pam.common.util.PageUtil;
 import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.*;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.booking.repo.BookingSeatRepo;
 import vn.pam.core.app.notification.repo.NotificationRepo;
+import vn.pam.core.app.notification.repo.OtpCodeRepo;
 import vn.pam.core.app.payment.repo.PaymentRepo;
 import vn.pam.core.app.payment.repo.RefundRepo;
 import vn.pam.core.app.review.repo.ReviewRepo;
@@ -20,6 +24,7 @@ import vn.pam.core.app.ticket.repo.TicketRepo;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.entity.User;
 import vn.pam.core.app.user.repo.UserRepo;
+import vn.pam.core.app.user.service.AttemptLimiter;
 import vn.pam.core.app.wallet.model.WalletBalanceSdo;
 import vn.pam.core.app.wallet.repo.WalletTransactionRepo;
 import vn.pam.core.app.wallet.service.WalletService;
@@ -47,6 +52,8 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final RefundRepo refundRepo;
     private final ReviewRepo reviewRepo;
     private final NotificationRepo notificationRepo;
+    private final OtpCodeRepo otpCodeRepo;
+    private final AttemptLimiter attemptLimiter;
     private final WalletTransactionRepo walletTransactionRepo;
     private final TripSeatStatusRepo tripSeatStatusRepo;
     private final WalletService walletService;
@@ -55,9 +62,12 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AdminUserSdo> list(String role) {
-        List<User> users = isBlank(role) ? userRepo.findAllByOrderByIdAsc() : userRepo.findByRoleOrderByIdAsc(role);
-        return users.stream().map(adminMapper::toUser).toList();
+    public PageSdo<AdminUserSdo> list(Integer page, Integer size, String q, String role, String status) {
+        int p = PageUtil.page(page);
+        int s = PageUtil.size(size);
+        Page<User> result = userRepo.searchForAdmin(PageUtil.orEmpty(role), PageUtil.orEmpty(status),
+                PageUtil.likePattern(q), PageUtil.of(p, s));
+        return PageSdo.of(result, result.map(adminMapper::toUser).getContent(), p, s);
     }
 
     @Override
@@ -130,7 +140,11 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (newPassword == null || newPassword.length() < BusinessRule.MIN_PASSWORD_LENGTH) {
             throw BusinessException.badRequest("Mật khẩu tối thiểu 6 ký tự");
         }
-        requireManageable(userId).setPasswordHash(passwordEncoder.encode(newPassword));
+        User user = requireManageable(userId);
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        // Đặt lại mật khẩu → đăng xuất mọi phiên cũ, mở khoá đăng nhập (BR-19)
+        user.setTokenVersion(user.tokenVer() + 1);
+        attemptLimiter.reset(user, AttemptLimiter.Kind.LOGIN);
     }
 
     @Override
@@ -178,6 +192,7 @@ public class AdminUserServiceImpl implements AdminUserService {
 
         // Xoá theo thứ tự khoá ngoại
         notificationRepo.deleteByUserId(userId);
+        otpCodeRepo.deleteByUserId(userId);
         walletTransactionRepo.deleteByUserId(userId);
         reviewRepo.deleteByUserId(userId);
         tripSeatStatusRepo.deleteByLockedByUserId(userId);
@@ -193,6 +208,14 @@ public class AdminUserServiceImpl implements AdminUserService {
             bookingRepo.deleteByUserId(userId);
         }
         userRepo.delete(target);
+    }
+
+    @Override
+    @Transactional
+    public AdminUserSdo unlock(Long userId) {
+        User user = requireManageable(userId);
+        attemptLimiter.unlockAll(user);
+        return adminMapper.toUser(user);
     }
 
     /** BR-14: không cho admin sửa tài khoản ADMIN khác. */

@@ -145,7 +145,7 @@ Tạo 2 output:
 | Sửa state dùng chung | `source_code/frontend/src/store/modules/` |
 | Gọi API từ UI | `source_code/frontend/src/services/app/<domain>.js` → import qua `@/domains/pam/<domain>` |
 | Tra cấu trúc DB | `source_code/sql/DDL/`, entity JPA, `tai_lieu/04_thiet_ke/TKCSDL.md` |
-| Tra rule nghiệp vụ | `tai_lieu/00_dau_vao/BRD.md` §5 (BR-01 → BR-18), vị trí code: `tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md` |
+| Tra rule nghiệp vụ | `tai_lieu/00_dau_vao/BRD.md` §5 (BR-01 → BR-21), vị trí code: `tai_lieu/02_giai_phap/PHU_LUC_NGHIEP_VU.md` |
 | Đổi schema | skill `db-change` → sinh `source_code/sql/DDL/NN_YYYY-MM-DD_*.sql` cho user chạy |
 ```
 

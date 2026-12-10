@@ -1,16 +1,16 @@
 package vn.pam.core.app.admin.service;
 
+import vn.pam.common.model.PageSdo;
 import vn.pam.core.app.admin.model.AdminBookingSdo;
 import vn.pam.core.app.admin.model.AdminPaymentSdo;
 import vn.pam.core.app.admin.model.AdminStatsSdo;
 
-import java.util.List;
-
 public interface AdminReportService {
 
-    List<AdminBookingSdo> bookings();
+    /** Phân trang + tìm kiếm (PYC-01 §3.7); status rỗng = mọi trạng thái. */
+    PageSdo<AdminBookingSdo> bookings(Integer page, Integer size, String q, String status);
 
-    List<AdminPaymentSdo> payments();
+    PageSdo<AdminPaymentSdo> payments(Integer page, Integer size, String q, String status);
 
     AdminStatsSdo stats();
 }

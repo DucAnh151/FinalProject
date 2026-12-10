@@ -78,7 +78,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (sdi.paymentId() == null || isBlank(sdi.otp())) {
             throw BusinessException.badRequest("Thiếu thông tin xác nhận");
         }
-        OtpRecord otp = otpService.verifyLatest(userId, AppStatus.Notification.OTP_PAYMENT, sdi.otp());
+        OtpRecord otp = otpService.verifyLatest(userId, AppStatus.OtpPurpose.PAYMENT, sdi.otp());
         if (otp.data().path("paymentId").asLong(-1) != sdi.paymentId()) {
             throw BusinessException.badRequest(OTP_MISMATCH);
         }
@@ -182,7 +182,7 @@ public class PaymentServiceImpl implements PaymentService {
         walletService.verifyPin(user, pin, "Mật khẩu thanh toán không đúng");
 
         Payment payment = newPayment(booking, gateway);
-        String otp = otpService.issue(user.getId(), AppStatus.Notification.OTP_PAYMENT,
+        String otp = otpService.issue(user.getId(), AppStatus.OtpPurpose.PAYMENT,
                 Map.of("paymentId", payment.getId(), "bookingId", booking.getId()));
         boolean expose = otpService.exposeInResponse();
         String message = expose ? "Mã OTP đã được gửi (môi trường dev: OTP = " + otp + ")" : "Mã OTP đã được gửi";

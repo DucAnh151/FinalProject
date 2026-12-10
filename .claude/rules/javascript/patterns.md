@@ -89,7 +89,7 @@ import * as authApi from '@/domains/pam/auth'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(sessionStorage.getItem('pam_user') || 'null'),
+    user: null,   // chỉ giữ trong bộ nhớ; phiên là cookie HttpOnly, khôi phục bằng restore() → GET /auth/me
   }),
 
   getters: {
@@ -108,9 +108,10 @@ export const useAuthStore = defineStore('auth', {
 ```
 
 - Option syntax (khớp store hiện có trong `src/store/modules/`).
+- Không lưu token/phiên vào `sessionStorage`/`localStorage` (JWT ở cookie HttpOnly).
 - Getter cho dữ liệu dẫn xuất (đừng tính lại trong nhiều view).
 - Action throw tiếp lỗi để view hiện message; store chỉ lo state.
-- `useBookingStore` lưu luồng đặt vé vào `localStorage['pam_booking']` — gọi action `clear()` khi xong/hủy để state cũ không rò sang lần đặt sau.
+- `useBookingStore` là **nguồn duy nhất** của luồng tìm chuyến → ghế → hành khách → thanh toán, lưu `localStorage['pam_booking']` — gọi action `clear()` khi xong/hủy/đăng xuất để state cũ không rò sang lần đặt sau. View không tự đọc/ghi `sessionStorage` cho luồng này.
 
 ## Concurrency là việc của backend
 

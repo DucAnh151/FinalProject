@@ -18,6 +18,11 @@
           {{ ui.t.nav.myTickets }}
         </a>
       </RouterLink>
+      <RouterLink v-slot="{ href, navigate, isActive, isExactActive }" to="/complaints" custom v-if="!auth.isAdmin && !auth.isDriver">
+        <a :href="href" @click="navigate" :class="{ 'router-link-active': isActive, 'router-link-exact-active': isExactActive }">
+          {{ ui.t.nav.complaints }}
+        </a>
+      </RouterLink>
       <RouterLink v-slot="{ href, navigate, isActive, isExactActive }" to="/driver" custom v-if="auth.isDriver">
         <a :href="href" @click="navigate" :class="{ 'router-link-active': isActive, 'router-link-exact-active': isExactActive }">
           {{ ui.t.nav.scan }}
@@ -40,6 +45,9 @@
         {{ ui.locale === 'vi' ? 'EN' : 'VI' }}
       </button>
 
+      <!-- Chuông thông báo (PYC-01 §3.4) -->
+      <NotificationBell v-if="auth.isLoggedIn" />
+
       <div class="nav-user">
         <div class="user-trigger" @click.stop="showUserDropdown = !showUserDropdown">
           <span class="role-badge">{{ auth.user?.role }}</span>
@@ -61,6 +69,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
+import NotificationBell from '@/components/NotificationBell/NotificationBell.vue'
 
 const props = defineProps({
   backTo: {
@@ -74,7 +83,7 @@ const auth = useAuthStore()
 const ui = useUiStore()
 const showUserDropdown = ref(false)
 const avatarSrc = computed(() => {
-  if (auth.user?.avatarUrl) return auth.user.avatarUrl;
+  if (auth.user?.avatarUrl) return resolveImageUrl(auth.user.avatarUrl);
   // fallback: chữ cái đầu tên
   const initial = (auth.user?.fullName || auth.user?.email || 'U')[0].toUpperCase();
   return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="8" fill="%23e85d2f"/><text x="50%" y="56%" text-anchor="middle" font-family="Arial" font-size="16" font-weight="bold" fill="white">${initial}</text></svg>`;
@@ -85,6 +94,7 @@ function closeDropdown() {
 }
 
 import * as authApi from '@/domains/pam/auth'
+import { resolveImageUrl } from '@/utils/imageUrl'
 
 onMounted(async () => {
   // Refresh số dư và thông tin user từ server
@@ -93,7 +103,7 @@ onMounted(async () => {
       const res = await authApi.getMe({ params: { userId: auth.user.id } })
       auth.setUser(res.data)
     } catch {
-      // silent fail — dùng session cũ
+      // Lỗi mạng tạm thời → giữ thông tin user đang có (401 đã do interceptor xử lý)
     }
   }
   window.addEventListener('click', closeDropdown)
@@ -113,8 +123,8 @@ function goBack() {
   }
 }
 
-function logout() {
-  auth.logout()
+async function logout() {
+  await auth.logout()
   router.push('/login')
 }
 </script>

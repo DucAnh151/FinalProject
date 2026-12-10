@@ -21,11 +21,11 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 Xem [source_code/sql/README.md](../../source_code/sql/README.md). Tóm tắt:
 
 - Các lệnh dưới chạy trong thư mục `source_code\sql`.
-- **DB mới:** tạo DB `CREATE DATABASE pam_travel CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`, chạy `DDL/01 → 02 → 03`,
+- **DB mới:** tạo DB `CREATE DATABASE pam_travel CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`, chạy `DDL/01 → 02 → 03 → 04 → 05 → 06 → 07` **theo đúng thứ tự** (05–07 là PYC-01: khoá tạm + OTP hash + cookie, lịch chạy + thông báo, khiếu nại + Quy định; tất cả idempotent),
   sau đó `DML/01_seed_data.sql` nếu cần dữ liệu demo, rồi `views/*` và `congthuctinhtoan/*`.
 - **Chuyển dữ liệu cũ từ PostgreSQL:** chạy `DML/02_chuyen_du_lieu_tu_postgres.ps1` (đọc DB cũ bằng `pg_dump`, chỉ đọc) → sinh
   `DML/pam_travel_du_lieu_cu.mariadb.sql` (giờ UTC, TRUNCATE + INSERT), chạy file này **thay cho** `DML/01_seed_data.sql`.
-- **DB đang dùng:** chỉ chạy `views/*` và `congthuctinhtoan/*`. **Không** chạy `DML` (TRUNCATE toàn bộ).
+- **DB đang dùng (đã có dữ liệu):** sao lưu, rồi chạy **các file DDL còn thiếu** theo thứ tự (`05 → 06 → 07`; chạy lại file đã chạy cũng an toàn) **trước khi** chạy backend bản mới — thiếu cột/bảng thì backend lỗi khi truy vấn. Sau đó `views/*` và `congthuctinhtoan/*`. **Không** chạy `DML` (TRUNCATE toàn bộ).
 - Cách chạy file: HeidiSQL (cài kèm MariaDB trên Windows) / DataGrip, hoặc MariaDB client. PowerShell không hỗ trợ `<` (và pipe `Get-Content | mariadb` của PowerShell 5.1 làm hỏng tiếng Việt), dùng:
   ```powershell
   cmd /c "mariadb -u root -p --default-character-set=utf8mb4 pam_travel < DDL\01_create_tables.sql"
@@ -55,10 +55,12 @@ java -jar pamApp\target\pam-travel.jar
 | `DB_HOST` / `DB_PORT` / `DB_NAME` | | localhost / 3306 / pam_travel | |
 | `DB_USER` / `DB_PASSWORD` | ✔ | root / — | |
 | `JWT_SECRET` | ✔ | — | < 32 byte → ứng dụng **không khởi động** |
-| `JWT_EXPIRATION_MINUTES` | | 1440 | Hạn token |
+| `JWT_EXPIRATION_MINUTES` | | 1440 | Hạn JWT trong cookie phiên |
 | `PORT` | | 3001 | |
 | `CORS_ALLOWED_ORIGINS` | | http://localhost:5173 | Nhiều origin cách nhau dấu phẩy |
-| `OTP_EXPOSE_IN_RESPONSE` | | true | `false` khi triển khai thật |
+| `OTP_EXPOSE_IN_RESPONSE` | | true | `true`: trả OTP trong response (chỉ dev, vì chưa có kênh gửi SMS/email). **Production phải `false`** — khi đó thanh toán ví / nạp ví / quên mật khẩu chưa dùng được vì người dùng không nhận được mã (chờ quyết định kênh gửi) |
+| `COOKIE_SECURE` | | true | Cờ `Secure` của cookie phiên `pam_token`. Trình duyệt chấp nhận cookie `Secure` trên `http://localhost`; **dev truy cập qua `http` bằng IP / tên máy khác `localhost` thì đặt `false`**. Production (https) giữ `true` |
+| `UPLOAD_DIR` | | ./uploads | Thư mục lưu ảnh upload (avatar, khiếu nại, ...; tương đối tính từ thư mục chạy lệnh `java -jar`, tức `source_code/backend`). Backend tự tạo; phải ghi được. **DB chỉ lưu đường dẫn → phải sao lưu thư mục này cùng DB**, mất thư mục = mất ảnh |
 
 ## 4. Frontend — `source_code/frontend`
 
@@ -81,5 +83,9 @@ npm run build             # bản production → dist/
 | `Access denied for user` | Sai `DB_USER` / `DB_PASSWORD` | Kiểm `.env` |
 | `Unknown database 'pam_travel'` | Chưa tạo DB | Tạo DB `utf8mb4` như mục 2 rồi chạy DDL |
 | Frontend báo lỗi CORS | Origin frontend khác `CORS_ALLOWED_ORIGINS` | Thêm origin vào biến |
-| Đang dùng thì bị đá về `/login` | Token hết hạn / tài khoản bị khoá | Đăng nhập lại |
+| Đăng nhập xong vẫn bị đá về `/login`, cookie không được lưu | `COOKIE_SECURE=true` nhưng truy cập qua `http` không phải `localhost`; hoặc frontend/backend khác host (cookie `SameSite=Strict`) | Đặt `COOKIE_SECURE=false` trong `.env` backend, restart; dùng cùng host (`localhost`) cho cả hai |
+| Đang dùng thì bị đá về `/login` | Phiên hết hạn / đã đăng xuất từ nơi khác / đổi mật khẩu / tài khoản bị khoá | Đăng nhập lại |
+| Báo "Tài khoản tạm khóa do nhập sai quá 5 lần" (429) | Sai mật khẩu/PIN 5 lần (BR-19) | Chờ 15 phút hoặc ADMIN mở khoá ở tab Người dùng |
+| Backend lỗi `Unknown column ...` / `Table ... doesn't exist` | Chưa chạy `DDL/05 → 07` | Chạy DDL còn thiếu theo mục 2 |
+| Ảnh không hiện sau khi chuyển máy | Thiếu thư mục `UPLOAD_DIR` cũ | Chép lại thư mục `uploads/` cùng bản sao lưu DB |
 | `npm run dev` treo ở dep-scan | Cache `.vite` cũ | Xoá `node_modules\.vite` rồi chạy lại |

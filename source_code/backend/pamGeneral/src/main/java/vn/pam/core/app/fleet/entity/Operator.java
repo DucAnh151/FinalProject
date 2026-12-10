@@ -28,5 +28,8 @@ public class Operator {
 
     private String description;
 
-    private BigDecimal rating = new BigDecimal("5.0");
+    /** Trung bình sao của reviews thuộc nhà xe (1 chữ số); null = chưa có đánh giá. Chỉ hệ thống cập nhật (PYC-01 §3.6). */
+    private BigDecimal rating;
+
+    private Integer reviewCount = 0;
 }

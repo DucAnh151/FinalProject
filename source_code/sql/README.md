@@ -1,6 +1,6 @@
 # SQL — Pam Travel
 
-MariaDB ≥ 10.6 · database `pam_travel` · InnoDB · `utf8mb4` · 21 bảng.
+MariaDB ≥ 10.6 · database `pam_travel` · InnoDB · `utf8mb4` · 25 bảng (21 bảng gốc + `otp_codes`, `trip_schedules`, `complaints`, `policies` từ PYC-01 — DDL 05→07).
 
 Backend chạy với `ddl-auto: none`: nó **không** tự tạo hay sửa bảng. Mọi file ở đây do bạn tự chạy.
 
@@ -10,7 +10,7 @@ Backend chạy với `ddl-auto: none`: nó **không** tự tạo hay sửa bản
 
 | Thư mục | Nội dung | Chạy lại được? |
 |---|---|---|
-| `DDL/` | `01_create_tables.sql` (21 bảng) · `02_create_indexes.sql` · `03_foreign_keys.sql` | Có (`IF NOT EXISTS`) |
+| `DDL/` | `01_create_tables.sql` (21 bảng) · `02_create_indexes.sql` · `03_foreign_keys.sql` · `04_…_cot-anh-mediumtext.sql` · `05_…_pyc01-bao-mat.sql` · `06_…_pyc01-gd2.sql` · `07_…_pyc01-gd3.sql` | Có (`IF NOT EXISTS`) |
 | `DML/` | `01_seed_data.sql`: dữ liệu demo | Có, nhưng **TRUNCATE toàn bộ 21 bảng** trước khi nạp |
 | `DML/` | `02_chuyen_du_lieu_tu_postgres.ps1`: sinh file nạp **dữ liệu cũ** từ DB PostgreSQL | Có (chỉ đọc PostgreSQL, sinh file mới) |
 | `views/` | `v_trip_seat_summary`, `v_booking_detail`, `v_revenue_by_day`, `v_operator_rating` | Có (`CREATE OR REPLACE`) |
@@ -75,7 +75,17 @@ Chạy đúng thứ tự:
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/01_create_tables.sql"
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/02_create_indexes.sql"
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/03_foreign_keys.sql"
+mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/04_2026-12-09_cot-anh-mediumtext.sql"
+mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/05_2026-12-10_pyc01-bao-mat.sql"
+mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/06_2026-12-10_pyc01-gd2.sql"
+mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/07_2026-12-10_pyc01-gd3.sql"
 ```
+
+`DDL/04` nới các cột ảnh lên `MEDIUMTEXT`. Nếu bảng tạo bằng `DDL/01` bản mới thì file này không đổi gì, nhưng chạy lại vẫn an toàn.
+
+`DDL/06` (PYC-01 giai đoạn 2) thêm bảng `trip_schedules` (lịch chạy cố định), cột `trips.schedule_id`, `notifications.title/sender_id`, `operators.review_count`, đổi `operators.rating` thành cho phép NULL và tính lại điểm đánh giá từ bảng `reviews`. Chạy **trước** khi khởi động backend bản mới.
+
+`DDL/07` (PYC-01 giai đoạn 3) thêm bảng `complaints` (khiếu nại hoàn tiền, BR-20), bảng `policies` kèm 3 mục Quy định mặc định (`INSERT IGNORE`, không ghi đè khi admin đã sửa) và cho phép `refunds.payment_id` NULL. Chạy **trước** khi khởi động backend bản mới.
 
 Nếu DB đã có bảng sẵn, các lệnh trên bỏ qua phần đã tồn tại. Chúng **không** sửa được cột đã có nhưng sai kiểu.
 
@@ -135,7 +145,7 @@ Mật khẩu được lưu dạng bcrypt hash nên không ghi ra đây. Nếu b�
    UPDATE users SET role = 'ADMIN' WHERE phone_number = '<SĐT vừa đăng ký>';   -- hoặc 'DRIVER'
    ```
 
-Chuyến trong seed có giờ cố định (20 → 25/06/2026 giờ VN). Nếu tìm chuyến không ra kết quả, xem các ngày đang có chuyến bằng:
+Chuyến trong seed được dời theo ngày chạy seed (chuyến 1 và 4 thành chuyến đã chạy, còn lại từ ngày mai trở đi — giờ VN). Ngoài ra `TripGeneratorScheduler` tự sinh chuyến 60 ngày tới từ `trip_schedules`. Nếu tìm chuyến không ra kết quả, xem các ngày đang có chuyến bằng:
 `SELECT DISTINCT DATE(CONVERT_TZ(departure_time, '+00:00', '+07:00')) AS ngay FROM trips ORDER BY ngay;`
 
 ### Bước 5 — Views và công thức (tuỳ chọn)

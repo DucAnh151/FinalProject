@@ -1,45 +1,67 @@
 # SRS — Software Requirements Specification
-## Pam Travel v2.2
+## Pam Travel v2.3 (PYC-01)
 
 | Thông tin | Chi tiết |
 |-----------|----------|
-| Phiên bản | 2.2 |
-| Ngày cập nhật | 12/06/2026 |
+| Phiên bản | 2.3 |
+| Ngày cập nhật | 10/12/2026 |
 | Người thực hiện | Sinh viên đồ án tốt nghiệp |
-| Stack | Node.js 22 · Express · Prisma 5 · Vue.js 3 · Vite · PostgreSQL 18 |
-| Tham chiếu | BRD Pam Travel v2.2 |
+| Stack | Java 21 · Spring Boot 3.4 · Spring Data JPA · Vue.js 3 · Vite · Pinia · MariaDB |
+| Tham chiếu | BRD Pam Travel v2.3; danh sách endpoint chuẩn: `04_thiet_ke/TKCT.md` (84 endpoint) |
 
 ---
 
 ## 1. Kiến trúc hệ thống
 
 ```
-┌─────────────────┐     HTTP/REST      ┌──────────────────────┐
-│  Vue.js 3       │ ──────────────────▶ │  Express API         │
-│  Vite (5173)    │ ◀────────────────── │  Node.js (3001)      │
-│  Pinia · Router │                     │  Prisma ORM          │
-└─────────────────┘                     └──────────┬───────────┘
-                                                   │
-                                         ┌─────────▼──────────┐
-                                         │  PostgreSQL 18      │
-                                         │  23 bảng           │
-                                         └────────────────────┘
+┌─────────────────┐  HTTP/REST + cookie  ┌──────────────────────┐
+│  Vue.js 3       │ ───────────────────▶ │  Spring Boot API     │
+│  Vite (5173)    │ ◀─────────────────── │  Java 21 (3001)      │
+│  Pinia · Router │   (HttpOnly pam_token)│  Spring Data JPA     │
+└─────────────────┘                      └─────┬──────────┬─────┘
+                                               │          │ ghi/đọc file
+                                     ┌─────────▼──────┐ ┌─▼──────────────┐
+                                     │  MariaDB       │ │ UPLOAD_DIR     │
+                                     │  25 bảng       │ │ (/uploads/...) │
+                                     └────────────────┘ └────────────────┘
 ```
 
 **Background Jobs:**
-- `seatUnlocker` — chạy mỗi 60 giây, nhả ghế LOCKED hết hạn
-- `tripCloser` — chạy mỗi 5 phút, đóng chuyến trước 60 phút khởi hành
+- `SeatUnlockerScheduler` — chạy mỗi 60 giây, nhả ghế LOCKED hết hạn
+- `TripCloserScheduler` — chạy mỗi 5 phút, đóng chuyến trước 60 phút khởi hành
+- `TripGeneratorScheduler` — khi khởi động + 00:05 hằng ngày (giờ VN), sinh chuyến từ lịch chạy cho 60 ngày tới (BR-21)
+- `ImageMigrator` — 1 lần khi khởi động, chuyển ảnh base64 cũ thành file
 
 ---
 
 ## 2. API Endpoints
+
+> Bản tóm tắt theo SRS gốc. **Danh sách đầy đủ, hiện hành (84 endpoint) và phân quyền: `tai_lieu/04_thiet_ke/TKCT.md`.** Từ PYC-01 các API admin dạng danh sách nhận `?page=&size=&q=&status=` và trả `{ items, total, page, size }`.
 
 ### Auth
 ```
 POST /api/auth/register         { fullName, phone, email, password }
 POST /api/auth/login            { identifier, password }
 PUT  /api/auth/profile          { userId, fullName, phone, email, avatarUrl }
-PUT  /api/auth/password         { userId, currentPassword, newPassword }
+PUT  /api/auth/change-password  { userId, currentPassword, newPassword }
+POST /api/auth/logout
+POST /api/auth/forgot-password  { identifier }
+POST /api/auth/reset-password   { identifier, otp, newPassword }
+GET  /api/auth/me
+```
+
+### Thông báo · Khiếu nại · Quy định · Upload (PYC-01)
+```
+GET  /api/notifications ?page&size · GET /unread-count · PUT /read-all · PUT /:id/read
+POST /api/complaints            { bookingId, type, reason, imageUrl, claimedAmount }
+GET  /api/complaints/my
+GET  /api/policies · GET /api/policies/:slug      (công khai)
+POST /api/files/images          multipart `file` → { url }
+GET/POST/PUT/DELETE /api/admin/trip-schedules · POST /:id/generate
+POST /api/admin/notifications   { target, userId?, title, content }
+GET  /api/admin/complaints · POST /:id/approve · POST /:id/reject
+PUT  /api/admin/policies/:slug
+POST /api/admin/users/:id/unlock
 ```
 
 ### Trips
@@ -156,7 +178,10 @@ GET /api/landing/stats
 ### REQ-02: Authentication
 - Đăng ký: fullName + (phone hoặc email) + password ≥6 ký tự
 - Đăng nhập: email hoặc SĐT + password
-- Thông tin session lưu vào `sessionStorage` (key: `pam_user`)
+- Phiên: backend ghi JWT vào cookie `pam_token` (HttpOnly, SameSite=Strict, Secure theo `COOKIE_SECURE`); frontend gửi bằng `withCredentials`, **không** lưu token ở `localStorage`/`sessionStorage`. Mở app → `GET /auth/me` khôi phục phiên
+- Đăng xuất: `POST /auth/logout` tăng `token_version` + xoá cookie → token cũ bị 401
+- Sai mật khẩu 5 lần liên tiếp → khoá đăng nhập 15 phút (429), admin mở sớm được (BR-19)
+- Quên mật khẩu: nhập SĐT/email → OTP `RESET_PASSWORD` → nhập OTP + mật khẩu mới; luôn trả cùng một thông báo dù tài khoản có tồn tại hay không; đổi xong mọi phiên cũ bị đăng xuất
 - Navigation guard redirect theo role:
   - ADMIN → `/admin`
   - DRIVER → `/driver`
@@ -169,7 +194,7 @@ GET /api/landing/stats
 - Output: origin, destination, operator, vehicleType, price, departureTime, arrivalTime, totalSeats
 - Filter phía client: khung giờ (Sáng/Chiều/Tối), loại xe, nhà xe
 - Sort: giá tăng, giá giảm, giờ sớm nhất, giờ muộn nhất
-- Kết quả lưu vào `sessionStorage` để chuyển sang SearchView
+- Kết quả lưu vào `bookingStore` (Pinia) để chuyển sang SearchView
 
 ### REQ-04: Seat Map
 - Render động từ `seat_layout_json` (JSONB) — hỗ trợ 1 và 2 tầng
@@ -248,7 +273,7 @@ GET /api/landing/stats
 ### REQ-11: Settings — Cài đặt tài khoản (mọi role)
 
 **Thông tin cá nhân (tất cả role):**
-- Upload ảnh đại diện (lưu base64 hoặc URL, hiển thị trên header cạnh tên)
+- Upload ảnh đại diện (file lưu trên server, DB chỉ giữ đường dẫn; hiển thị trên header cạnh tên)
 - Sửa họ tên, số điện thoại, email
 - Đổi mật khẩu: nhập mật khẩu hiện tại + mật khẩu mới ≥6 ký tự
 
@@ -264,7 +289,7 @@ GET /api/landing/stats
 **Hạng thành viên (chỉ CUSTOMER):**
 - Hiển thị loyalty_tier hiện tại (STANDARD / VIP_CUSTOMER)
 - Hiển thị tổng số vé đã đặt và tổng số tiền đã nạp tích lũy
-- Điều kiện lên VIP: nạp ≥10 triệu **hoặc** đặt ≥10 vé
+- Điều kiện lên VIP: nạp ≥10 triệu **hoặc** có ≥100 vé CONFIRMED
 
 **Driver Settings:** không có mục PIN thanh toán, không có mục ví điện tử (BR-17)
 
@@ -340,7 +365,7 @@ GET /api/landing/stats
 ### REQ-14: VIP Customer
 - Điều kiện tự động (BR-07):
   - Tổng tiền nạp vào ví tích lũy ≥ 10.000.000 VNĐ, **hoặc**
-  - Tổng vé CONFIRMED đặt ≥ 10 vé
+  - Tổng vé CONFIRMED ≥ 100 vé (PYC-01 — không còn xét số chuyến)
 - Kiểm tra sau mỗi lần nạp tiền và sau mỗi lần thanh toán thành công
 - Admin có thể nâng VIP thủ công bất kỳ lúc nào (AC-12)
 - Ưu đãi VIP (BR-08): giảm 20% giá vé khi đặt vé (tính trước khi hiển thị tổng tiền)
@@ -355,7 +380,7 @@ GET /api/landing/stats
 - Chatbot chỉ hiển thị với CUSTOMER (không hiển thị với ADMIN, DRIVER)
 
 ### REQ-16: Ảnh đại diện
-- Upload ảnh từ thiết bị → chuyển sang base64 → lưu vào trường `avatar_url` (TEXT) trong bảng `users`
+- Upload ảnh từ thiết bị → `POST /files/images` (PNG/JPEG/WebP ≤ 2 MB) → lưu đường dẫn `/uploads/...` vào `users.avatar_url`
 - Hiển thị ảnh đại diện trên UserHeader (cạnh tên và role badge)
 - Áp dụng cho tất cả role: CUSTOMER, DRIVER, ADMIN
 - Nếu chưa có ảnh → hiển thị ảnh mặc định dạng SVG với chữ cái đầu tên
@@ -368,6 +393,35 @@ GET /api/landing/stats
 - Toàn bộ text trong UI lấy từ uiStore (vi.js / en.js)
 - Áp dụng cho tất cả View và Component
 
+### REQ-18: Lịch chạy cố định (admin, BR-21)
+- Admin CRUD lịch chạy: tuyến, xe, nhà xe, giờ khởi hành (giờ VN), thứ trong tuần, giá override, tài xế mặc định, bật/tắt, hiệu lực `valid_from`–`valid_to`
+- Hệ thống tự sinh chuyến cho các ngày từ hôm nay đến +60 ngày còn thiếu: khi khởi động và 00:05 hằng ngày; nút "Sinh chuyến ngay"
+- Không sinh trùng (unique `(schedule_id, departure_time)`); tắt/xoá lịch không xoá chuyến đã sinh; chuyến sinh ra sửa/đóng/xoá như bình thường
+
+### REQ-19: Thông báo
+- Admin gửi tới tất cả khách hàng / tất cả tài xế / tất cả / một tài khoản (mỗi người nhận một dòng `notifications`)
+- Hệ thống tự gửi: xác nhận vé, hoàn tiền, kết quả khiếu nại
+- Khách và tài xế: chuông ở header (số chưa đọc), trang danh sách phân trang, đánh dấu đã đọc / đọc tất cả
+
+### REQ-20: Quên mật khẩu
+- `POST /auth/forgot-password` tạo OTP `RESET_PASSWORD` (chờ 60 giây, khoá theo BR-19); luôn trả cùng thông báo (chống dò tài khoản)
+- `POST /auth/reset-password` đổi mật khẩu, tăng `token_version`, mở khoá đăng nhập
+- Kênh gửi OTP thật để sau: dev dùng `OTP_EXPOSE_IN_RESPONSE=true`
+
+### REQ-21: Khiếu nại hoàn tiền & trang Quy định (BR-20)
+- Khách gửi khiếu nại từ "Vé của tôi" cho 3 trường hợp: (a) đã trả tiền nhưng vé vẫn PENDING (ảnh chứng từ bắt buộc, khai số tiền), (b) chuyến bị nhà xe hủy/hoãn, (c) hủy vé CONFIRMED vì bất khả kháng; mỗi đơn một khiếu nại PENDING
+- Admin duyệt (nhập số tiền hoàn ≤ số đã thanh toán → cộng ví `REFUND`, ghi `refunds`, hủy đơn + nhả ghế, báo khách) hoặc từ chối kèm lý do
+- Khách tự hủy vé vẫn theo BR-04 (CONFIRMED hoàn 90% vào ví ngay)
+- Trang **Quy định** `/quy-dinh` (công khai): quy chế, khiếu nại, hoàn tiền; admin sửa nội dung ở tab Quy định (văn bản thuần, không render HTML)
+
+### REQ-22: Điểm đánh giá nhà xe & danh sách admin
+- `operators.rating` = trung bình `reviews.rating` của mọi chuyến thuộc nhà xe (1 chữ số), cập nhật ngay khi có đánh giá; `review_count`; chưa có → "Chưa có đánh giá"; admin không sửa tay
+- Danh sách admin (booking, payment, trip, user, khiếu nại) phân trang + tìm kiếm `q`, lọc `status`
+
+### REQ-23: Khoá tạm tài khoản (BR-19)
+- Sai mật khẩu hoặc PIN 5 lần liên tiếp → khoá 15 phút (HTTP 429), tự mở; đúng thì đặt lại bộ đếm
+- Admin mở khoá sớm ở tab Người dùng (`POST /admin/users/:id/unlock`)
+
 ---
 
 ## 4. Yêu cầu phi chức năng
@@ -376,7 +430,13 @@ GET /api/landing/stats
 |----|---------|---------|
 | NFR-01 | Performance | Search API < 2s · Seat map load < 1s · Dashboard load < 3s |
 | NFR-02 | Concurrency | Không double booking — DB Transaction + upsert trip_seat_status |
-| NFR-03 | Security | bcrypt password + PIN · sessionStorage token · không expose hash |
+| NFR-03 | Security | bcrypt password + PIN · không expose hash |
+| NFR-07 | Phiên | JWT trong cookie HttpOnly + SameSite=Strict (+ Secure theo `COOKIE_SECURE`); JS không đọc được token; đăng xuất/đổi mật khẩu vô hiệu phiên (`token_version`) |
+| NFR-08 | Khoá tạm | Sai mật khẩu/PIN 5 lần → khoá 15 phút, bộ đếm lưu DB, kiểm tra trước khi so mật khẩu; admin mở sớm (BR-19) |
+| NFR-09 | OTP | Lưu bcrypt-hash ở `otp_codes`, 5 phút, dùng 1 lần, sai 5 lần huỷ mã, chờ 60 giây giữa 2 lần gửi (BR-12); `OTP_EXPOSE_IN_RESPONSE=false` ở production |
+| NFR-10 | QR vé | Sinh tại trình duyệt bằng thư viện `qrcode`; không gửi mã vé ra dịch vụ ngoài |
+| NFR-11 | Upload ảnh | Chỉ PNG/JPEG/WebP ≤ 2 MB, kiểm magic bytes; file ở `UPLOAD_DIR` (sao lưu cùng DB); DB chỉ giữ đường dẫn |
+| NFR-12 | Danh sách admin | Phân trang `page/size` (mặc định 20, tối đa 100) + tìm kiếm `q`, không giới hạn cứng số dòng |
 | NFR-04 | Usability | Hướng dẫn rõ ràng trên mỗi bước · responsive mobile |
 | NFR-05 | Accessibility | Dark mode · font ≥14px · tương phản màu đủ |
 | NFR-06 | Reliability | Background jobs chạy liên tục, log lỗi nhưng không crash server |
@@ -385,71 +445,25 @@ GET /api/landing/stats
 
 ## 5. Cấu trúc Frontend
 
+Chi tiết: `00_dau_vao/kien_truc/KIEN_TRUC_FRONTEND.md`. Tóm tắt `source_code/frontend/src/`:
+
 ```
-frontend/src/
-├── views/
-│   ├── LandingView.vue       ← Trang chủ công khai + tìm kiếm
-│   ├── LoginView.vue         ← Đăng nhập + Đăng ký
-│   ├── RegisterView.vue      ← Redirect sang /login?tab=register
-│   ├── SearchView.vue        ← Kết quả tìm kiếm + filter + sort
-│   ├── SeatMapView.vue       ← Sơ đồ ghế động + polling
-│   ├── BookingView.vue       ← Nhập thông tin hành khách + điểm đón/trả
-│   ├── PaymentView.vue       ← Thanh toán đa phương thức (3 bước)
-│   ├── MyTicketsView.vue     ← Vé của tôi + QR + hủy + đánh giá
-│   ├── SettingsView.vue      ← Cài đặt cá nhân + ví + PIN (theo role)
-│   ├── DriverView.vue        ← Manifest + Scanner + lịch sử chuyến
-│   └── AdminView.vue         ← Dashboard admin (5 tab)
-│
-├── components/
-│   ├── UserHeader.vue        ← Header khi đã đăng nhập (avatar + dropdown)
-│   ├── PublicHeader.vue      ← Header trang landing (guest)
-│   ├── PublicFooter.vue      ← Footer trang landing
-│   └── ChatBot.vue           ← Widget chatbot (chỉ CUSTOMER)
-│
-├── stores/
-│   ├── authStore.js          ← user session, login, logout, updateProfile
-│   ├── bookingStore.js       ← trạng thái đặt vé xuyên các bước, localStorage
-│   └── uiStore.js            ← darkMode, locale, i18n copy (vi/en)
-│
-├── services/
-│   └── api.js                ← Axios instance, interceptors auth + 401 redirect
-│
-├── router/
-│   └── index.js              ← Routes + navigation guards theo role
-│
-├── App.vue                   ← Root component, apply dark class
-├── main.js                   ← createApp, Pinia, Router, uiStore.init()
-└── style.css                 ← CSS variables, base styles
+├── views/{home,user,booking,admin,driver}/   Landing/Policy · Login/Register/Settings/MyTickets/MyComplaints ·
+│                                              Search/SeatMap/Booking/Payment · AdminView + admin/tabs/*.vue · DriverView
+├── components/                               GlobalHeader/UserHeader/PublicHeader · GlobalFooter · Pager · TicketQr ·
+│                                              NotificationBell · ComplaintForm · BaseModal
+├── services/app/<domain>.js                  gọi API; view/store import qua domains/pam/<domain>
+├── store/modules/{auth,booking,ui}.js        auth: user trong bộ nhớ (cookie); booking: luồng đặt vé duy nhất
+├── utils/http/axios.js                       axios duy nhất (withCredentials)
+├── router/ · constants/businessRules.js · locales/{vi,en}.js · style/global.css
 ```
 
 ---
 
 ## 6. Cấu trúc Backend
 
-```
-backend/
-├── server.js                 ← Express app, middleware, route mounting, jobs
-│
-├── routes/
-│   ├── auth.js               ← register, login, profile, password
-│   ├── trips.js              ← search, provinces, seat-map, stops
-│   ├── bookings.js           ← create, my, cancel, passengers, complete
-│   ├── payments.js           ← set-pin, initiate, confirm, recharge (admin)
-│   ├── wallet.js             ← balance, topup initiate/confirm
-│   ├── tickets.js            ← check-in
-│   ├── reviews.js            ← create review sau chuyến COMPLETED
-│   ├── driver.js             ← trips, manifest, confirm-cash, complete-trip
-│   ├── admin.js              ← CRUD users/trips/operators/vehicles/routes/banners
-│   ├── landing.js            ← banners, popular-routes, operators, stats
-│   └── chatbot.js            ← keyword-based FAQ response
-│
-├── lib/
-│   └── bookingConfirm.js     ← shared logic: confirm booking + issue tickets + loyalty
-│
-└── jobs/
-    ├── seatUnlocker.js       ← mỗi 60s: nhả ghế LOCKED hết hạn + hủy booking PENDING hết hạn
-    └── tripCloser.js         ← mỗi 5 phút: đóng trip OPEN trước 60 phút khởi hành
-```
+Chi tiết: `00_dau_vao/kien_truc/KIEN_TRUC_BACKEND.md`. Maven 2 module: `pamGeneral` (entity/repo/service/mapper/security, package `vn.pam.core.app.<domain>`)
+và `pamApp` (controller, scheduler, `application.yml`). Domain: user, trip, booking, payment, ticket, review, wallet, notification, landing, driver, admin, fleet, route, file.
 
 ---
 
@@ -471,6 +485,7 @@ backend/
   POST /payments/confirm (paymentId, otp) → tickets[] + loyaltyTier
   → authStore.setUser() (cập nhật walletBalance, loyaltyTier)
   → bookingStore.clear()
+  (Ví/Online: OTP xin mới cách lần trước ≥ 60 giây; OTP hash, dùng 1 lần — BR-12)
 
 [PaymentView — Tiền mặt]
   POST /payments/initiate (gateway=CASH) → CASH_PENDING status
@@ -558,7 +573,7 @@ ISSUED → CANCELLED (booking bị hủy)
 | AC-07 | Driver quét QR: xanh = hợp lệ (ISSUED→USED), đỏ = đã dùng hoặc đã hủy |
 | AC-08 | Admin tạo/sửa/đóng/mở/xóa chuyến thành công |
 | AC-09 | Admin thêm/sửa/phân quyền/nạp tiền/nâng VIP/khóa tài khoản thành công |
-| AC-10 | VIP tự động nâng khi nạp tích lũy ≥10 triệu hoặc đặt ≥10 vé |
+| AC-10 | VIP tự động nâng khi nạp tích lũy ≥10 triệu hoặc có ≥100 vé CONFIRMED |
 | AC-11 | VIP_CUSTOMER thấy giá vé giảm 20% trên SeatMapView và PaymentView |
 | AC-12 | Admin nâng VIP thủ công → customer nhận trạng thái VIP ngay lập tức |
 | AC-13 | Booking CASH_PENDING: hiển thị booking ID ngay sau khi đặt |
@@ -573,19 +588,30 @@ ISSUED → CANCELLED (booking bị hủy)
 | AC-22 | Admin không thấy tài khoản ADMIN khác trong danh sách Users |
 | AC-23 | Customer nhận booking ID ngay khi chọn thanh toán tiền mặt (không cần chờ driver) |
 | AC-24 | Lịch sử giao dịch ví hiển thị đầy đủ: nạp tiền, thanh toán vé, hoàn tiền |
+| AC-25 | Sai mật khẩu/PIN 5 lần → khoá 15 phút kể cả khi gọi API trực tiếp; hết 15 phút hoặc admin mở khoá → dùng lại được (BR-19) |
+| AC-26 | OTP không lưu nguyên văn trong DB; hết hạn / đã dùng → không xác thực được; xin 2 lần trong 60 giây → lần 2 bị từ chối (BR-12) |
+| AC-27 | Token không nằm trong `localStorage`/`sessionStorage`; cookie có `HttpOnly`; đăng xuất → cookie cũ gọi API bị 401 |
+| AC-28 | Tạo lịch chạy → có chuyến cho 60 ngày tới; chạy lại không sinh trùng (BR-21) |
+| AC-29 | Admin gửi thông báo → đúng nhóm người nhận thấy, số chưa đọc đúng |
+| AC-30 | Quên mật khẩu → đổi được mật khẩu, phiên cũ bị đăng xuất |
+| AC-31 | Có đánh giá mới → điểm nhà xe cập nhật; chưa có đánh giá → hiện "Chưa có đánh giá" |
+| AC-32 | Khiếu nại (lý do + ảnh) được admin duyệt → ví khách tăng đúng số tiền, khách nhận thông báo (BR-20) |
+| AC-33 | Danh sách admin phân trang + tìm kiếm, thấy được bản ghi cũ hơn 200 dòng |
+| AC-34 | Upload ảnh → DB chỉ lưu đường dẫn; ảnh base64 cũ được chuyển thành file |
+| AC-35 | Ảnh QR vé không gọi ra domain ngoài |
 
 ---
 
 ## 10. Ngoài phạm vi (Out of Scope)
 
 - Thanh toán thật VNPay / MoMo (dùng mock flow PIN+OTP)
-- SMS OTP thật (OTP trả về trong API response — dev mode only)
+- SMS/email/Zalo OTP thật (kênh gửi OTP để sau; OTP chỉ trả trong response khi `OTP_EXPOSE_IN_RESPONSE=true` — dev mode)
+- Chatbot AI, ZaloPay sandbox, đăng nhập Google
 - Live tracking GPS xe
 - Chat trực tiếp driver–khách
 - Dynamic pricing / AI gợi ý tuyến
 - Bán vé liên vận quốc tế
 - Mobile app native (iOS/Android)
-- Spring Boot backend (hướng mở rộng Phase 3)
 - Báo cáo xuất Excel/PDF
 
 ---
@@ -596,3 +622,4 @@ ISSUED → CANCELLED (booking bị hủy)
 |-----------|------|------------------|
 | 2.0 | 09/06/2026 | Phiên bản gốc |
 | 2.2 | 12/06/2026 | Bổ sung REQ-09 (xác nhận + đánh giá) · REQ-10 mở rộng (QR mọi trạng thái, polling CASH_PENDING) · REQ-11 tách Settings theo role · REQ-12 Driver bổ sung lịch sử chuyến + hoàn thành · REQ-13 Admin bổ sung CRUD đầy đủ users/trips + nạp tiền hộ + nâng VIP · REQ-14 cập nhật điều kiện VIP (nạp ≥10tr hoặc ≥10 vé) + giảm 20% · REQ-15 Chatbot · REQ-16 Avatar · Thêm luồng 7.3, 7.4 · Bổ sung AC-21~24 |
+| 2.3 | 10/12/2026 | PYC-01: backend Java/Spring Boot + MariaDB · BR-07 (≥100 vé), BR-12 (OTP hash), BR-19/20/21 · REQ-18..23 (lịch chạy, thông báo, quên mật khẩu, khiếu nại + Quy định, rating nhà xe + phân trang, khoá tạm) · NFR-07..12 (cookie HttpOnly, khoá tạm, OTP hash, QR nội bộ, upload ảnh) · AC-25..35 |

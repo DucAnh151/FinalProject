@@ -9,6 +9,7 @@ import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.entity.BookingSeat;
 import vn.pam.core.app.booking.mapper.BookingMapper;
 import vn.pam.core.app.booking.model.BookingConfirmedSdo;
+import vn.pam.core.app.notification.service.NotificationService;
 import vn.pam.core.app.ticket.entity.Ticket;
 import vn.pam.core.app.ticket.repo.TicketRepo;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
@@ -27,6 +28,7 @@ public class BookingConfirmServiceImpl implements BookingConfirmService {
     private final UserLookup userLookup;
     private final LoyaltyService loyaltyService;
     private final BookingMapper bookingMapper;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -57,6 +59,11 @@ public class BookingConfirmServiceImpl implements BookingConfirmService {
         // BR-07: cộng số vé, đủ ngưỡng thì lên VIP
         User user = userLookup.requireForUpdate(booking.getUserId());
         loyaltyService.addTicketsAndEvaluate(user, seats.size());
+
+        notificationService.notifyUser(booking.getUserId(), AppStatus.NotificationType.BOOKING_CONFIRMED,
+                "Vé đã được xác nhận",
+                "Đơn đặt vé #" + booking.getId() + " (" + seats.size() + " ghế) đã được xác nhận. "
+                        + "Bạn có thể xem mã QR trong mục Vé của tôi.");
 
         return new BookingConfirmedSdo(true, booking.getId(), AppStatus.Booking.CONFIRMED,
                 user.tier(), user.ticketCount(), tickets.stream().map(bookingMapper::toTicket).toList());

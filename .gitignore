@@ -6,6 +6,8 @@
 
 # ===== Backend Java (source_code/backend) =====
 target/
+# Ảnh người dùng upload (UPLOAD_DIR) — dữ liệu chạy, không commit
+uploads/
 *.class
 *.jar
 *.war

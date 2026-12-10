@@ -36,7 +36,7 @@ NHIỀU FILE NHỎ > VÀI FILE LỚN:
 - Tách utility ra khỏi module quá lớn.
 - Tổ chức theo feature/domain, không theo loại file.
 
-> Lưu ý thực tế: backend đã tách admin theo domain (`AdminTripController`, `AdminUserController`, `AdminFleetController`, `AdminReportController` + service tương ứng) — giữ cách tách này. Frontend thì [AdminView.vue](../../../source_code/frontend/src/views/admin/AdminView.vue) ~2200 dòng, `DriverView.vue`, `LandingView.vue`, `MyTicketsView.vue` đều > 800 dòng: thêm tính năng lớn → tách component con thay vì nối tiếp.
+> Lưu ý thực tế: backend đã tách admin theo domain (`AdminTripController`, `AdminUserController`, `AdminFleetController`, `AdminReportController` + service tương ứng) — giữ cách tách này. Frontend: `AdminView.vue` đã tách theo tab vào `views/admin/tabs/*.vue`; `DriverView.vue` (~1000 dòng), `LandingView.vue` (~950), `MyTicketsView.vue` (~880) vẫn > 800 dòng: thêm tính năng lớn → tách component con thay vì nối tiếp.
 
 ## Xử lý lỗi
 

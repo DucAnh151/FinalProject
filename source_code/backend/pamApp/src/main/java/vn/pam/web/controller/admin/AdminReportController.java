@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.pam.common.model.PageSdo;
 import vn.pam.config.security.CurrentUser;
 import vn.pam.core.app.admin.model.AdminBookingSdo;
+import vn.pam.core.app.admin.model.AdminOverviewSdo;
 import vn.pam.core.app.admin.model.AdminPaymentSdo;
 import vn.pam.core.app.admin.model.AdminStatsSdo;
 import vn.pam.core.app.admin.service.AdminReportService;
@@ -51,6 +52,13 @@ public class AdminReportController {
     @Operation(summary = "Doanh thu 30 ngày theo ngày (giờ VN) + tổng hợp đơn")
     public AdminStatsSdo stats() {
         return adminReportService.stats();
+    }
+
+    // GET /api/admin/overview
+    @GetMapping("/overview")
+    @Operation(summary = "4 thẻ tổng quan: số nhà xe, chuyến, đơn và doanh thu (đã trừ hoàn tiền)")
+    public AdminOverviewSdo overview() {
+        return adminReportService.overview();
     }
 
     // GET /api/admin/driver-trips?driverId= — alias màn tài xế đang gọi (DRIVER được phép)

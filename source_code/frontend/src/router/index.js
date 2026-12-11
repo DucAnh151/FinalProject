@@ -29,22 +29,22 @@ const routes = [
   {
     path: '/trips/:id/seats',
     component: () => import('@/views/booking/SeatMapView.vue'),
-    meta: { requiresAuth: true, disallowRoles: ['ADMIN'] }
+    meta: { requiresAuth: true, disallowRoles: ['ADMIN', 'DRIVER'] }
   },
   {
     path: '/booking',
     component: () => import('@/views/booking/BookingView.vue'),
-    meta: { requiresAuth: true, disallowRoles: ['ADMIN'] }
+    meta: { requiresAuth: true, disallowRoles: ['ADMIN', 'DRIVER'] }
   },
   {
     path: '/payment',
     component: () => import('@/views/booking/PaymentView.vue'),
-    meta: { requiresAuth: true, disallowRoles: ['ADMIN'] }
+    meta: { requiresAuth: true, disallowRoles: ['ADMIN', 'DRIVER'] }
   },
   {
     path: '/my-tickets',
     component: () => import('@/views/user/MyTicketsView.vue'),
-    meta: { requiresAuth: true, disallowRoles: ['ADMIN'] }
+    meta: { requiresAuth: true, disallowRoles: ['ADMIN', 'DRIVER'] }
   },
   {
     path: '/driver',

@@ -111,6 +111,7 @@ public final class AppStatus {
     public static final class NotificationType {
         public static final String ADMIN_MESSAGE = "ADMIN_MESSAGE";
         public static final String BOOKING_CONFIRMED = "BOOKING_CONFIRMED";
+        public static final String BOOKING_CANCELLED = "BOOKING_CANCELLED";
         public static final String REFUND = "REFUND";
         public static final String COMPLAINT = "COMPLAINT";
 

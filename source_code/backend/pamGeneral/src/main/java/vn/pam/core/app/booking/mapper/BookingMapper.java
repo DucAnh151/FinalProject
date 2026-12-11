@@ -20,7 +20,7 @@ public class BookingMapper {
         return new TicketSdo(t.getId(), t.getQrCode(), t.getStatus());
     }
 
-    public MyBookingSdo toMyBooking(Booking b) {
+    public MyBookingSdo toMyBooking(Booking b, boolean canComplain) {
         Trip trip = b.getTrip();
         String origin = TripMapper.origin(trip);
         String destination = TripMapper.destination(trip);
@@ -48,6 +48,7 @@ public class BookingMapper {
                 seats.stream().map(bs -> new MyBookingSdo.SeatDetail(
                         bs.getId(), bs.getSeatId(), bs.getSeat().getSeatName(),
                         bs.getPassengerName(), bs.getPassengerPhone())).toList(),
-                b.getTickets().stream().map(this::toTicket).toList());
+                b.getTickets().stream().map(this::toTicket).toList(),
+                canComplain);
     }
 }

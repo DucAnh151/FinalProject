@@ -15,6 +15,7 @@ import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.AdminTripSdi;
 import vn.pam.core.app.admin.model.AdminTripSdo;
 import vn.pam.core.app.booking.repo.BookingRepo;
+import vn.pam.core.app.booking.service.BookingExpiryService;
 import vn.pam.core.app.review.repo.ReviewRepo;
 import vn.pam.core.app.trip.entity.Trip;
 import vn.pam.core.app.trip.repo.TripRepo;
@@ -36,6 +37,7 @@ public class AdminTripServiceImpl implements AdminTripService {
 
     private final TripRepo tripRepo;
     private final BookingRepo bookingRepo;
+    private final BookingExpiryService bookingExpiryService;
     private final ReviewRepo reviewRepo;
     private final TripSeatStatusRepo tripSeatStatusRepo;
     private final UserRepo userRepo;
@@ -82,7 +84,13 @@ public class AdminTripServiceImpl implements AdminTripService {
             trip.setAssignedDriverId(validDriverId(body.getLong("assignedDriverId")));
         }
         if (body.hasValue("status")) {
+            String oldStatus = trip.getStatus();
             trip.setStatus(validStatus(body.getString("status")));
+            // D-9: chuyến kết thúc/hủy → đơn tiền mặt chưa thu tự hủy + nhả ghế
+            boolean ended = AppStatus.Trip.COMPLETED.equals(trip.getStatus()) || AppStatus.Trip.CANCELLED.equals(trip.getStatus());
+            if (ended && !trip.getStatus().equals(oldStatus)) {
+                bookingExpiryService.cancelUncollectedCashByTrip(tripId);
+            }
         }
         if (body.has("priceOverride")) {
             trip.setPriceOverride(body.getInt("priceOverride"));

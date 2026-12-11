@@ -49,7 +49,8 @@ const defaultState = () => ({
 export const useBookingStore = defineStore('booking', {
   state: () => {
     const saved = loadFromStorage()
-    return saved ? { ...defaultState(), ...saved } : defaultState()
+    // remoteTick: tăng mỗi khi state bị tab khác ghi đè (không lưu vào localStorage)
+    return { ...(saved ? { ...defaultState(), ...saved } : defaultState()), remoteTick: 0 }
   },
 
   getters: {
@@ -113,9 +114,9 @@ export const useBookingStore = defineStore('booking', {
     },
 
     // ── Thanh toán lại một đơn PENDING từ "Vé của tôi" (không qua chọn ghế/hành khách) ──
-    setPaymentTarget({ bookingId, trip, seats, totalPrice }) {
+    setPaymentTarget({ bookingId, trip, seats, totalPrice, expiresAt }) {
       this.bookingId     = bookingId
-      this.expiresAt     = null
+      this.expiresAt     = expiresAt || null
       this.selectedTrip  = trip
       this.seats         = seats
       this.totalPrice    = totalPrice || 0
@@ -143,6 +144,12 @@ export const useBookingStore = defineStore('booking', {
       clearStorage()
     },
 
+    // ── Tab khác ghi đè localStorage → nạp lại state ở tab này (gọi từ listenCrossTabSync) ──
+    applyRemote(saved) {
+      Object.assign(this, saved ? { ...defaultState(), ...saved } : defaultState())
+      this.remoteTick++
+    },
+
     // ── Internal: write current state to localStorage ──
     _persist() {
       saveToStorage({
@@ -161,3 +168,15 @@ export const useBookingStore = defineStore('booking', {
     },
   },
 })
+
+let crossTabBound = false
+
+/** Đăng ký 1 lần: đồng bộ store khi tab khác đổi `pam_booking` (sự kiện `storage` chỉ bắn ở tab khác). */
+export function listenCrossTabSync() {
+  if (crossTabBound) return
+  crossTabBound = true
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY && e.key !== null) return
+    useBookingStore().applyRemote(loadFromStorage())
+  })
+}

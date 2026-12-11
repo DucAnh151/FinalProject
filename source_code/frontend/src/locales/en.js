@@ -1,3 +1,9 @@
+import { MAX_SEATS_PER_BOOKING, REFUND_RATE } from '@/constants/businessRules'
+
+// BR-02 / BR-04: lấy từ hằng số để không lệch với backend
+const REFUND_PCT = Math.round(REFUND_RATE * 100)
+const FEE_PCT    = 100 - REFUND_PCT
+
 // Chuỗi giao diện tiếng Anh — giữ cùng cấu trúc key với vi.js
 export default {
   nav: {
@@ -142,6 +148,9 @@ export default {
   },
 
   seatMap: {
+    errLoadSeats:   'Could not load the seat map, please try again',
+    errLoadStops:   'Could not load pickup/dropoff stops',
+    errLoadTrip:    'Could not load trip information',
     loading:      'Loading seat map...',
     available:    'Available',
     locked:       'Held',
@@ -155,14 +164,16 @@ export default {
     bookBtn:      'BOOK',
     seatsSuffix:  'SEATS →',
     booking:      'Booking...',
-    maxNote:      'Max 5 seats per booking',
-    errMax:       'Maximum 5 seats per booking',
+    maxNote:      `Max ${MAX_SEATS_PER_BOOKING} seats per booking`,
+    errMax:       `Maximum ${MAX_SEATS_PER_BOOKING} seats per booking`,
     errFail:      'Booking failed',
     errNoStops:   'This route has no pickup/drop-off points yet, please choose another trip or contact the operator',
     perSeat:      '/seat',
   },
 
   booking: {
+    fillAllBtn:      'Group booking',
+    changedElsewhere: 'Your booking was changed in another tab. Refreshing.',
     loading:          'Loading...',
     countdownLabel:   '⏱ Seats held for',
     countdownNote:    '— Complete before time runs out',
@@ -193,15 +204,17 @@ export default {
     errDropoff:       'Please choose a drop-off point',
     errStops:         'Could not load stops',
     errReleaseSeats:  'Could not cancel the seat hold; seats will be released when the hold expires.',
-    cancelWarning:    '⚠️ Note: After payment, cancelling a ticket incurs a 10% fee (90% refund).',
+    cancelWarning:    `⚠️ Note: After payment, cancelling a ticket incurs a ${FEE_PCT}% fee (${REFUND_PCT}% refund).`,
   },
 
   payment: {
+    errPinSetup:    'PIN setup failed',
+    errHoldExpired: 'This booking has expired. Please book again.',
     step1:          'Confirm PIN',
     step2:          'Enter OTP',
     step3:          'Complete',
     methodTitle:    'PAYMENT METHOD',
-    cancelWarning:  '⚠️ Cancelling after payment incurs a 10% fee (90% refund).',
+    cancelWarning:  `⚠️ Cancelling after payment incurs a ${FEE_PCT}% fee (${REFUND_PCT}% refund).`,
     pinTitle:       'PAYMENT PASSWORD',
     pinNote:        'Enter your 6-digit PIN',
     setPinLabel:    'No PIN yet?',
@@ -240,6 +253,11 @@ export default {
   },
 
   tickets: {
+    errCancel:     'Cancellation failed',
+    errComplete:   'Confirmation failed',
+    errReview:     'Failed to submit review',
+    errRating:     'Please select a rating',
+    passengerUnknown: 'Not provided',
     title:        'MY TICKETS',
     sub:          'Booking history and e-tickets',
     filterAll:    'All',
@@ -260,7 +278,7 @@ export default {
     payNow:       'Pay now',
     cancelFree:   'Cancel booking (No fee)',
     refundNote:   '⚠️ This booking was paid. Cancelling will refund',
-    refundRate:   '90%',
+    refundRate:   `${REFUND_PCT}%`,
     refundSuffix: 'to your wallet.',
     loyalExempt:  'Loyal customers are exempt from cancellation fees',
     cancelBtn:    'CANCEL & GET REFUND',
@@ -278,6 +296,7 @@ export default {
   },
 
   settings: {
+    errTopupConfirm: 'Confirmation failed',
     title:          'Account Settings',
     sub:            'Manage your profile, avatar and payment PIN.',
     walletLabel:    'Wallet balance',
@@ -318,6 +337,30 @@ export default {
     txPayment:      'Ticket payment',
     txRefund:       'Refund',
     txBonus:        'Bonus',
+  },
+
+  // Add vehicle modal (admin)
+  vehicleForm: {
+    title:         'Add New Vehicle',
+    operator:      'Operator *',
+    operatorPick:  '-- Select operator --',
+    type:          'Vehicle type *',
+    typePh:        'e.g. Limousine 16, Sleeper 40...',
+    typeHint:      'Enter a new or existing type name. It is created automatically if missing.',
+    seats:         'Seats *',
+    seatsPh:       'e.g. 16, 34, 40...',
+    seatsHint:     'Seat count is used to build the seat map shown to customers.',
+    plate:         'License plate *',
+    platePh:       'e.g. 51B-123.45',
+    name:          'Vehicle name (optional)',
+    namePh:        'e.g. VIP Sleeper',
+    cancel:        'Cancel',
+    save:          'Add vehicle',
+    saving:        'Saving...',
+    errRequired:   'Please fill in all required fields',
+    errSeats:      'Seats must be between 1 and 60',
+    errFail:       'Failed to add vehicle',
+    seatsSuffix:   'seats',
   },
 
   admin: {

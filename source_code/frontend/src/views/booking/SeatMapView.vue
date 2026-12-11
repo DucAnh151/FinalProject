@@ -5,7 +5,11 @@
 
     <div v-if="loading" class="loading">{{ ui.t.seatMap.loading }}</div>
 
-    <div :class="{ dark: ui.isDark }" v-else-if="seatData" class="content">
+    <div v-else-if="!seatData" class="content">
+      <div class="alert-error">{{ error || ui.t.seatMap.errLoadSeats }}</div>
+    </div>
+
+    <div :class="{ dark: ui.isDark }" v-else class="content">
       <!-- Trip info -->
       <div class="trip-info">
         <div class="trip-route">
@@ -147,8 +151,7 @@ function onVisibilityChange() {
 }
 
 onMounted(async () => {
-  trip.value = bookStore.selectedTrip
-  await Promise.all([loadSeatMap(), loadStops()])
+  await Promise.all([loadTrip(), loadSeatMap(), loadStops()])
   // Đã rời trang trong lúc chờ API → không tạo interval mồ côi
   if (unmounted) return
 
@@ -163,12 +166,38 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
+// selectedTrip trong store có thể là chuyến khác với id trên URL (mở link trực tiếp / tab khác) → tải lại
+async function loadTrip() {
+  const saved = bookStore.selectedTrip
+  if (saved && Number(saved.id) === Number(tripId)) {
+    trip.value = saved
+    return
+  }
+  // Chưa có API chi tiết 1 chuyến → lấy lại từ kết quả tìm kiếm (tìm lại theo form đã lưu nếu cần)
+  try {
+    let found = bookStore.searchResults?.trips?.find(t => Number(t.id) === Number(tripId))
+    if (!found && bookStore.searchForm) {
+      const res = await tripApi.searchTrips({ params: bookStore.searchForm })
+      bookStore.setSearch({ form: bookStore.searchForm, results: res.data })
+      found = res.data.trips?.find(t => Number(t.id) === Number(tripId))
+    }
+    if (!found) {
+      error.value = ui.t.seatMap.errLoadTrip
+      return
+    }
+    trip.value = found
+    bookStore.setSelectedTrip(found)
+  } catch (e) {
+    error.value = e.response?.data?.error || ui.t.seatMap.errLoadTrip
+  }
+}
+
 async function loadStops() {
   try {
     const res = await tripApi.getTripStops(tripId)
     stops.value = res.data.stops
   } catch (e) {
-    console.error('Không tải được danh sách điểm dừng', e)
+    error.value = e.response?.data?.error || ui.t.seatMap.errLoadStops
   }
 }
 
@@ -184,7 +213,7 @@ async function loadSeatMap() {
       return current?.status === 'AVAILABLE'
     })
   } catch (e) {
-    error.value = ui.t.seatMap.loading
+    error.value = e.response?.data?.error || ui.t.seatMap.errLoadSeats
   } finally {
     loading.value = false
   }

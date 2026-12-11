@@ -35,6 +35,17 @@ public final class BusinessRule {
     /** BR-19: thời gian khoá tạm (tự mở, admin mở sớm được). */
     public static final int LOCK_MINUTES = 15;
 
+    /** PYC-03 D-9 (BR-02): mỗi khách tối đa 1 đơn tiền mặt chờ thu trên 1 chuyến. */
+    public static final int MAX_CASH_PENDING_PER_TRIP = 1;
+    /** PYC-03 D-9: đơn tiền mặt chưa thu quá giờ khởi hành chừng này giờ thì job dọn tự huỷ + nhả ghế. */
+    public static final int CASH_PENDING_STALE_HOURS = 24;
+    /** PYC-03 D-12: "Vé của tôi" chỉ trả chừng này đơn gần nhất. */
+    public static final int MY_BOOKINGS_LIMIT = 100;
+    /** PYC-03 D-12: "Chuyến của tài xế" chỉ lấy chuyến khởi hành từ chừng này ngày trước. */
+    public static final int DRIVER_TRIPS_LOOKBACK_DAYS = 30;
+    /** PYC-03: chỉ soát vé của chuyến khởi hành trong khoảng ± chừng này giờ quanh thời điểm soát. */
+    public static final int CHECKIN_WINDOW_HOURS = 12;
+
     /** BR-21: lịch chạy cố định sinh chuyến trước 60 ngày. */
     public static final int SCHEDULE_HORIZON_DAYS = 60;
     /** Độ dài tối đa tiêu đề / nội dung thông báo. */

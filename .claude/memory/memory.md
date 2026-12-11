@@ -119,3 +119,23 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
 - **Thay đổi chính**: bỏ `ADD CONSTRAINT IF NOT EXISTS ... CHECK` (MariaDB không hỗ trợ IF NOT EXISTS cho CHECK) → `DROP CONSTRAINT IF EXISTS` rồi `ADD CONSTRAINT ... CHECK`, mỗi câu 1 dòng.
 - **Lý do**: user chạy trên DataGrip báo `[42000][1064]` tại câu CHECK đầu tiên.
 - **Ghi chú**: phần 1–3 của DDL 08 đã chạy xong; chỉ cần chạy lại mục 4 (hoặc cả file — idempotent).
+
+## 2026-12-11 — PYC-03 frontend (D-9..D-13)
+
+- **Phạm vi**: `source_code/frontend/src` — store/booking.js, main.js, router/index.js, views/booking/{Booking,Payment,SeatMap,Search}View, views/home/{LandingView,components/HeroSearch,ShowcaseSections}, views/admin/{AdminView,tabs/*,components/VehicleFormModal}, views/user/{MyTicketsView,SettingsView,components/TicketDetailModal}, views/driver/components/{ManifestModal,TicketScanner}, services/app/admin.js, locales/{vi,en}.js.
+- **Thay đổi chính**: đồng bộ store 2 tab (`storage` + `remoteTick`); "Thanh toán ngay" truyền `expiresAt` + đếm ngược ở PaymentView, đơn chưa khai hành khách → `/booking`; D-11 chặn ADMIN+DRIVER cả luồng đặt vé; admin overview + tab lazy-mount; MyTickets poll im lặng + `canComplain`; Landing `allSettled`, bỏ số liệu giả; i18n (90%/5 ghế nội suy từ hằng số, VehicleFormModal, lỗi cứng).
+- **Lý do**: PYC-03 mục Frontend 1–9.
+- **Ghi chú**: không có API chi tiết 1 chuyến → SeatMapView lấy từ searchResults/tìm lại theo searchForm. `MyBookingSdo.TripBrief` không có tên nhà xe → bỏ dòng nhà xe khi thanh toán lại từ Vé của tôi. `npm run build` sạch; chưa test tay.
+
+## 2026-12-11 — PYC-03 backend + SQL (D-9, D-10, D-12, D-13 + mục 5–9)
+
+- **Phạm vi**: `pamGeneral` (`BusinessRule`, `AppStatus.NotificationType`, `DateUtil.startOfVnToday`, `BookingRepo/TripRepo/ComplaintRepo/TicketRepo`, `BookingExpiryService(Impl)`, `ComplaintService(Impl)`, `BookingServiceImpl/BookingMapper/MyBookingSdo`, `PaymentServiceImpl`, `DriverServiceImpl`, `AdminTripServiceImpl`, `AdminUserServiceImpl`, `AdminReportService(Impl)`, `AdminOverviewSdo`, `TicketServiceImpl`, `AuthServiceImpl`), `pamApp` (`AdminReportController`, mới `scheduler/CashPendingCleanerScheduler`), `sql/views/03_v_revenue_by_day.sql`, `TKCT`, `NHAT_KY_LOI` (L-24..L-29), `KE_HOACH_KIEM_THU` (§4c), `PHU_LUC_NGHIEP_VU`.
+- **Thay đổi chính**: 1 đơn tiền mặt chờ thu/khách/chuyến + tự huỷ khi chuyến COMPLETED/CANCELLED + job dọn 24h; khiếu nại PAID_BUT_PENDING cho đơn CANCELLED hết hạn có giao dịch cổng ngoài + `MyBookingSdo.canComplain`; payment PENDING cũ → FAILED; myBookings top 100, chuyến tài xế 30 ngày; soát vé nguyên tử + cửa sổ hôm nay ±12h; đổi role xoá PIN/bỏ gán chuyến; login thông báo chung; `GET /api/admin/overview`; view doanh thu trừ refunds.
+- **Lý do**: PYC/pyc_03.md (D-9..D-13). `mvn -B -q compile` sạch; chưa thử với DB thật.
+- **Ghi chú**: không có DDL mới. User chạy lại `sql/views/03_v_revenue_by_day.sql`.
+
+## 2026-12-11 — Tài liệu tổng hợp xử lý lỗi PYC-02/03
+
+- **Phạm vi**: `tai_lieu/05_kiem_thu/TONG_HOP_XU_LY_LOI.md` (mới).
+- **Thay đổi chính**: gom quyết định D-5..D-13, từng lỗi tính năng/nghiệp vụ (kịch bản → cách xử lý → vị trí code → mã L-16..L-29), SQL cần chạy, mục còn tồn tại.
+- **Lý do**: user yêu cầu ghi lại phần xử lý lỗi vào 1 file .md.

@@ -1,6 +1,7 @@
 package vn.pam.core.app.booking.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
@@ -58,6 +59,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingReleaser bookingReleaser;
     private final RefundRepo refundRepo;
     private final LoyaltyService loyaltyService;
+    private final ComplaintService complaintService;
     private final NotificationService notificationService;
 
     @Override
@@ -112,8 +114,12 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<MyBookingSdo> myBookings(Long userId) {
-        return bookingRepo.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(bookingMapper::toMyBooking)
+        // D-12: chỉ 100 đơn gần nhất
+        List<Booking> bookings = bookingRepo.findByUserIdOrderByCreatedAtDesc(userId,
+                PageRequest.of(0, BusinessRule.MY_BOOKINGS_LIMIT));
+        Set<Long> complainable = complaintService.complainableBookingIds(bookings);
+        return bookings.stream()
+                .map(b -> bookingMapper.toMyBooking(b, complainable.contains(b.getId())))
                 .toList();
     }
 

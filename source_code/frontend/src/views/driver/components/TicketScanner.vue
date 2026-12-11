@@ -84,7 +84,7 @@
           <div class="result-title">{{ ui.t.driver.validTitle }}</div>
           <div class="result-sub">{{ ui.t.driver.validSub }}</div>
           <div class="ticket-info">
-            <div class="info-row"><span class="info-key">{{ ui.t.driver.infoPassenger }}</span><span class="info-val">{{ result.passengerName }}</span></div>
+            <div class="info-row"><span class="info-key">{{ ui.t.driver.infoPassenger }}</span><span class="info-val">{{ result.passengerName || ui.t.tickets.passengerUnknown }}</span></div>
             <div class="info-row"><span class="info-key">{{ ui.t.driver.infoPhone }}</span><span class="info-val">{{ result.passengerPhone }}</span></div>
             <div class="info-row"><span class="info-key">{{ ui.t.driver.infoSeat }}</span><span class="info-val">{{ result.seatName }}</span></div>
             <div class="info-row"><span class="info-key">{{ ui.t.driver.infoRoute }}</span><span class="info-val">{{ result.origin }} → {{ result.destination }}</span></div>
@@ -113,7 +113,7 @@
         >
           <span class="h-icon">{{ h.valid ? '✓' : '✕' }}</span>
           <span class="h-qr mono">{{ h.qrCode }}</span>
-          <span class="h-name">{{ h.valid ? h.passengerName : h.reason }}</span>
+          <span class="h-name">{{ h.valid ? (h.passengerName || ui.t.tickets.passengerUnknown) : h.reason }}</span>
           <span class="h-time">{{ formatTime(h.checkedAt) }}</span>
         </div>
       </div>

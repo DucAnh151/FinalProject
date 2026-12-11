@@ -107,8 +107,12 @@ public class ComplaintServiceImpl implements ComplaintService {
         String tripStatus = booking.getTrip().getStatus();
         switch (sdi.type()) {
             case AppStatus.ComplaintType.PAID_BUT_PENDING -> {
-                if (!AppStatus.Booking.PENDING.equals(booking.getStatus())) {
-                    throw BusinessException.badRequest("Chỉ khiếu nại loại này khi vé đang ở trạng thái chờ (PENDING)");
+                // D-10: đơn đã bị hủy do hết hạn giữ ghế mà khách có giao dịch thanh toán cổng ngoài cũng được khiếu nại
+                boolean pending = AppStatus.Booking.PENDING.equals(booking.getStatus());
+                boolean expiredPaid = isExpiredWithExternalPayment(booking)
+                        && !complaintRepo.existsByBookingIdAndStatus(booking.getId(), AppStatus.Complaint.APPROVED);
+                if (!pending && !expiredPaid) {
+                    throw BusinessException.badRequest("Chỉ khiếu nại loại này khi vé đang chờ thanh toán hoặc đã bị hủy do hết hạn giữ ghế sau khi bạn đã thanh toán");
                 }
                 Integer claimed = sdi.claimedAmount();
                 if (claimed == null || claimed <= 0) {
@@ -136,6 +140,57 @@ public class ComplaintServiceImpl implements ComplaintService {
             }
         }
         return null;
+    }
+
+    /**
+     * D-10: đơn đã CANCELLED, không phải tiền mặt, có giao dịch qua cổng ngoài (không phải ví) nhưng chưa có SUCCESS —
+     * tức đơn bị job hết hạn hủy trong lúc khách có thể đã chuyển tiền.
+     */
+    private static boolean isExpiredWithExternalPayment(Booking booking) {
+        if (!AppStatus.Booking.CANCELLED.equals(booking.getStatus())
+                || AppStatus.PaymentMethod.CASH.equals(booking.getPaymentMethod())) {
+            return false;
+        }
+        boolean hasExternal = booking.getPayments().stream().anyMatch(p ->
+                !AppStatus.Gateway.CASH.equals(p.getGateway()) && !AppStatus.Gateway.WALLET.equals(p.getGateway()));
+        return hasExternal && paidAmount(booking) == 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> complainableBookingIds(List<Booking> bookings) {
+        if (bookings.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> ids = bookings.stream().map(Booking::getId).toList();
+        Set<Long> open = Set.copyOf(complaintRepo.findBookingIdsByStatuses(ids, List.of(AppStatus.Complaint.PENDING)));
+        Set<Long> approved = Set.copyOf(complaintRepo.findBookingIdsByStatuses(ids, List.of(AppStatus.Complaint.APPROVED)));
+        return bookings.stream()
+                .filter(b -> !open.contains(b.getId()) && canComplain(b, approved.contains(b.getId())))
+                .map(Booking::getId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Khớp checkEligibility: có ít nhất 1 trong 3 loại BR-20 hợp lệ. */
+    private static boolean canComplain(Booking b, boolean alreadyApproved) {
+        String tripStatus = b.getTrip().getStatus();
+        switch (b.getStatus()) {
+            case AppStatus.Booking.PENDING:
+                return !b.isCashPending();
+            case AppStatus.Booking.CANCELLED:
+                return !alreadyApproved && isExpiredWithExternalPayment(b);
+            case AppStatus.Booking.CONFIRMED:
+                if (paidAmount(b) <= 0) {
+                    return false;
+                }
+                if (AppStatus.Trip.CANCELLED.equals(tripStatus)) {
+                    return true;
+                }
+                return !AppStatus.Trip.COMPLETED.equals(tripStatus)
+                        && b.getTickets().stream().noneMatch(t -> AppStatus.Ticket.USED.equals(t.getStatus()));
+            default:
+                return false;
+        }
     }
 
     private void requirePaidConfirmed(Booking booking) {
@@ -192,7 +247,10 @@ public class ComplaintServiceImpl implements ComplaintService {
             loyaltyService.removeTickets(customer, booking.getBookingSeats().size());
         }
         // Đơn còn hiệu lực (PENDING/CONFIRMED — đã kiểm ở refundCap) → hủy + nhả ghế, dùng lại logic hủy sẵn có
-        bookingReleaser.release(booking);
+        // D-10: đơn đã CANCELLED do hết hạn giữ ghế thì ghế đã được nhả — không nhả lần nữa (tránh nhả nhầm ghế người khác vừa giữ)
+        if (!AppStatus.Booking.CANCELLED.equals(booking.getStatus())) {
+            bookingReleaser.release(booking);
+        }
 
         c.setStatus(AppStatus.Complaint.APPROVED);
         c.setRefundAmount(sdi.refundAmount());
@@ -234,8 +292,11 @@ public class ComplaintServiceImpl implements ComplaintService {
     /** Trần số tiền hoàn: PAID_BUT_PENDING = số khách khai; loại khác = tổng đã thanh toán (SUCCESS). Kiểm lại trạng thái đơn. */
     private long refundCap(Complaint c, Booking booking) {
         boolean paidButPending = AppStatus.ComplaintType.PAID_BUT_PENDING.equals(c.getType());
-        String expected = paidButPending ? AppStatus.Booking.PENDING : AppStatus.Booking.CONFIRMED;
-        if (!expected.equals(booking.getStatus())) {
+        // D-10: PAID_BUT_PENDING chấp nhận cả đơn đã CANCELLED do hết hạn giữ ghế
+        boolean statusOk = paidButPending
+                ? AppStatus.Booking.PENDING.equals(booking.getStatus()) || AppStatus.Booking.CANCELLED.equals(booking.getStatus())
+                : AppStatus.Booking.CONFIRMED.equals(booking.getStatus());
+        if (!statusOk) {
             throw BusinessException.conflict("Đơn #" + booking.getId() + " đã đổi trạng thái ("
                     + booking.getStatus() + "), không còn phù hợp để hoàn tiền theo loại khiếu nại này — hãy từ chối");
         }

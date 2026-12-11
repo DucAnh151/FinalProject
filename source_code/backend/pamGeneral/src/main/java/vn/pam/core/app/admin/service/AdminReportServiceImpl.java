@@ -9,13 +9,16 @@ import vn.pam.common.model.PageSdo;
 import vn.pam.common.util.PageUtil;
 import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.AdminBookingSdo;
+import vn.pam.core.app.admin.model.AdminOverviewSdo;
 import vn.pam.core.app.admin.model.AdminPaymentSdo;
 import vn.pam.core.app.admin.model.AdminStatsSdo;
 import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.repo.BookingRepo;
+import vn.pam.core.app.fleet.repo.OperatorRepo;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.repo.PaymentRepo;
 import vn.pam.core.app.payment.repo.RefundRepo;
+import vn.pam.core.app.trip.repo.TripRepo;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -31,6 +34,8 @@ public class AdminReportServiceImpl implements AdminReportService {
     private final BookingRepo bookingRepo;
     private final PaymentRepo paymentRepo;
     private final RefundRepo refundRepo;
+    private final OperatorRepo operatorRepo;
+    private final TripRepo tripRepo;
     private final AdminMapper adminMapper;
 
     @Override
@@ -63,9 +68,7 @@ public class AdminReportServiceImpl implements AdminReportService {
         long totalBookings = byStatus.values().stream().mapToLong(Long::longValue).sum();
 
         var summary = new AdminStatsSdo.Summary(
-                // Doanh thu = thanh toán SUCCESS trừ các khoản đã hoàn (refunds COMPLETED) — PYC-02
-                paymentRepo.sumAmountByStatus(AppStatus.Payment.SUCCESS).longValue()
-                        - refundRepo.sumAmountByStatus(AppStatus.RefundStatus.COMPLETED).longValue(),
+                netRevenue(),
                 paymentRepo.countByStatus(AppStatus.Payment.SUCCESS),
                 totalBookings,
                 byStatus.getOrDefault(AppStatus.Booking.CONFIRMED, 0L),
@@ -73,5 +76,17 @@ public class AdminReportServiceImpl implements AdminReportService {
                 byStatus.getOrDefault(AppStatus.Booking.CANCELLED, 0L),
                 byStatus.getOrDefault(AppStatus.Booking.COMPLETED, 0L));
         return new AdminStatsSdo(paymentRepo.revenueByDaySince(since), summary);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOverviewSdo overview() {
+        return new AdminOverviewSdo(operatorRepo.count(), tripRepo.count(), bookingRepo.count(), netRevenue());
+    }
+
+    /** Doanh thu = thanh toán SUCCESS trừ các khoản đã hoàn (refunds COMPLETED) — PYC-02. */
+    private long netRevenue() {
+        return paymentRepo.sumAmountByStatus(AppStatus.Payment.SUCCESS).longValue()
+                - refundRepo.sumAmountByStatus(AppStatus.RefundStatus.COMPLETED).longValue();
     }
 }

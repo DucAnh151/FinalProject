@@ -23,7 +23,9 @@ public record MyBookingSdo(
         TripBrief trip,
         List<String> seats,
         List<SeatDetail> seatDetails,
-        List<TicketSdo> tickets) {
+        List<TicketSdo> tickets,
+        /** PYC-03 D-10: UI hiện nút khiếu nại khi true (đơn chưa có khiếu nại PENDING và thuộc 1 trong 3 trường hợp BR-20). */
+        boolean canComplain) {
 
     public record ReviewBrief(Integer rating, String comment) {
     }

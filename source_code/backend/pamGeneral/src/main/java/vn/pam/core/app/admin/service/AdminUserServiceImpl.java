@@ -22,6 +22,7 @@ import vn.pam.core.app.payment.repo.PaymentRepo;
 import vn.pam.core.app.payment.repo.RefundRepo;
 import vn.pam.core.app.review.repo.ReviewRepo;
 import vn.pam.core.app.ticket.repo.TicketRepo;
+import vn.pam.core.app.trip.repo.TripRepo;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.entity.User;
 import vn.pam.core.app.user.repo.UserRepo;
@@ -57,6 +58,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final OtpCodeRepo otpCodeRepo;
     private final AttemptLimiter attemptLimiter;
     private final WalletTransactionRepo walletTransactionRepo;
+    private final TripRepo tripRepo;
     private final TripSeatStatusRepo tripSeatStatusRepo;
     private final WalletService walletService;
     private final PasswordEncoder passwordEncoder;
@@ -154,7 +156,17 @@ public class AdminUserServiceImpl implements AdminUserService {
     public UserRoleSdo changeRole(Long userId, String role) {
         assertManageableRole(role);
         User user = requireManageable(userId);
+        String oldRole = user.getRole();
         user.setRole(role);
+        if (!role.equals(oldRole)) {
+            if (AppStatus.Role.DRIVER.equals(role)) {
+                // BR-17: tài xế không có PIN thanh toán
+                user.setPaymentPin(null);
+            } else if (AppStatus.Role.DRIVER.equals(oldRole)) {
+                // Rời DRIVER: bỏ gán khỏi các chuyến chưa chạy (chuyến đã COMPLETED/CANCELLED giữ nguyên lịch sử)
+                tripRepo.clearDriverFromTrips(userId, List.of(AppStatus.Trip.OPEN, AppStatus.Trip.CLOSED));
+            }
+        }
         return new UserRoleSdo(user.getId(), user.getRole());
     }
 

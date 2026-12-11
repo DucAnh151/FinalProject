@@ -39,15 +39,15 @@
 
     <!-- TABS CONTENT: mỗi tab là component riêng ở views/admin/tabs/ -->
     <div class="content">
-      <!-- 6 tab dưới tải dữ liệu ngay khi vào trang (thẻ tổng quan ở đầu trang cần số liệu) → giữ mounted, chỉ ẩn/hiện -->
-      <OperatorsTab v-show="activeTab === 'operators'" :sync="tripSync"
-        @count="n => counts.operators = n" @trips-changed="onTripsChanged" />
-      <TripsTab v-show="activeTab === 'trips'" :drivers="drivers" :sync="tripSync"
-        @total="n => counts.trips = n" @trips-changed="onTripsChanged" />
-      <BookingsTab v-show="activeTab === 'bookings'" @total="n => counts.bookings = n" />
-      <UsersTab v-show="activeTab === 'users'" />
-      <PaymentsTab v-show="activeTab === 'payments'" />
-      <StatsTab v-show="activeTab === 'stats'" :active="activeTab === 'stats'" @revenue="n => counts.revenue = n" />
+      <!-- 6 tab dưới chỉ mount khi mở lần đầu (tải dữ liệu lúc đó), sau đó giữ mounted + v-show để giữ state -->
+      <OperatorsTab v-if="opened.has('operators')" v-show="activeTab === 'operators'" :sync="tripSync"
+        @trips-changed="onTripsChanged" />
+      <TripsTab v-if="opened.has('trips')" v-show="activeTab === 'trips'" :drivers="drivers" :sync="tripSync"
+        @trips-changed="onTripsChanged" />
+      <BookingsTab v-if="opened.has('bookings')" v-show="activeTab === 'bookings'" />
+      <UsersTab v-if="opened.has('users')" v-show="activeTab === 'users'" />
+      <PaymentsTab v-if="opened.has('payments')" v-show="activeTab === 'payments'" />
+      <StatsTab v-if="opened.has('stats')" v-show="activeTab === 'stats'" :active="activeTab === 'stats'" />
 
       <ScheduleTab v-if="activeTab === 'schedules'" :drivers="drivers" />
       <NotificationTab v-if="activeTab === 'notifications'" />
@@ -91,6 +91,7 @@ function closeAdminDropdown() { showAdminDropdown.value = false }
 
 // ── Tabs ──
 const activeTab = ref('operators')
+const opened = reactive(new Set(['operators']))  // tab đã mở ít nhất 1 lần → đã mount
 const tabs = computed(() => [
   { key: 'operators', label: ui.t.admin.tabs.operators },
   { key: 'trips',     label: ui.t.admin.tabs.trips },
@@ -107,29 +108,43 @@ const tabs = computed(() => [
 // ── Dữ liệu dùng chung giữa tab ──
 const drivers = ref([])  // dropdown gán tài xế (tab Chuyến xe, Lịch chạy)
 
-// Số liệu thẻ tổng quan — mỗi tab tự báo lên khi tải xong
-const counts = reactive({ operators: 0, trips: 0, bookings: 0, revenue: 0 })
+// Số liệu thẻ tổng quan — lấy từ GET /admin/overview, không phụ thuộc tab nào đã mở
+const overview = reactive({ operatorCount: 0, tripCount: 0, bookingCount: 0, revenue: 0 })
 const summaryCards = computed(() => [
-  { label: ui.t.admin.tabs.operators, value: counts.operators },
-  { label: ui.t.admin.tabs.trips,     value: counts.trips },
-  { label: ui.t.admin.tabs.bookings,  value: counts.bookings },
-  { label: ui.t.admin.revenue,        value: formatPrice(counts.revenue || 0) },
+  { label: ui.t.admin.tabs.operators, value: overview.operatorCount },
+  { label: ui.t.admin.tabs.trips,     value: overview.tripCount },
+  { label: ui.t.admin.tabs.bookings,  value: overview.bookingCount },
+  { label: ui.t.admin.revenue,        value: formatPrice(overview.revenue || 0) },
 ])
+
+async function loadOverview() {
+  try {
+    const res = await adminApi.getOverview()
+    Object.assign(overview, res.data)
+  } catch {
+    // giữ số liệu cũ; lỗi hiển thị ở từng tab khi mở
+  }
+}
 
 // Tab Nhà xe và Chuyến xe cùng đụng dữ liệu chuyến → báo nhau tải lại (source = tab phát ra)
 const tripSync = reactive({ key: 0, source: '' })
 function onTripsChanged(source) {
   tripSync.source = source
   tripSync.key++
+  loadOverview()
 }
 
 onMounted(() => {
+  loadOverview()
   loadDrivers()
   window.addEventListener('click', closeAdminDropdown)
 })
 onUnmounted(() => window.removeEventListener('click', closeAdminDropdown))
 
-function switchTab(key) { activeTab.value = key }
+function switchTab(key) {
+  opened.add(key)
+  activeTab.value = key
+}
 
 async function loadDrivers() {
   try {

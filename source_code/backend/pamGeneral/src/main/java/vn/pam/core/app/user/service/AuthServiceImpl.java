@@ -27,6 +27,8 @@ import static vn.pam.common.util.TextUtil.trimToNull;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
+    /** PYC-03: thông báo chung cho cả "không tồn tại" và "sai mật khẩu" — không lộ tài khoản có tồn tại. */
+    private static final String LOGIN_FAILED = "Số điện thoại/email hoặc mật khẩu không đúng";
     private static final String DUPLICATE_MSG = "Số điện thoại hoặc email đã được sử dụng";
     /** Cùng một thông báo cho mọi trường hợp để không lộ tài khoản có tồn tại hay không. */
     private static final String FORGOT_MSG = "Nếu tài khoản tồn tại, mã OTP đặt lại mật khẩu đã được gửi "
@@ -75,7 +77,7 @@ public class AuthServiceImpl implements AuthService {
             throw BusinessException.badRequest("Vui lòng nhập tài khoản và mật khẩu");
         }
         User user = userRepo.findByIdentifier(sdi.identifier().trim()).stream().findFirst()
-                .orElseThrow(() -> BusinessException.unauthorized("Tài khoản không tồn tại"));
+                .orElseThrow(() -> BusinessException.unauthorized(LOGIN_FAILED));
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw BusinessException.forbidden("Tài khoản đã bị khóa");
         }
@@ -83,7 +85,7 @@ public class AuthServiceImpl implements AuthService {
         attemptLimiter.assertNotLocked(user, AttemptLimiter.Kind.LOGIN);
         if (user.getPasswordHash() == null || !passwordEncoder.matches(sdi.password(), user.getPasswordHash())) {
             throw attemptLimiter.recordFailure(user.getId(), AttemptLimiter.Kind.LOGIN,
-                    HttpStatus.UNAUTHORIZED, "Mật khẩu không đúng");
+                    HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
         }
         attemptLimiter.reset(user, AttemptLimiter.Kind.LOGIN);
         return issue(user);

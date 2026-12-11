@@ -26,6 +26,11 @@ public final class DateUtil {
         }
     }
 
+    /** 00:00 giờ VN của ngày hôm nay. */
+    public static Instant startOfVnToday() {
+        return LocalDate.now(VN_ZONE).atStartOfDay(VN_ZONE).toInstant();
+    }
+
     /** Chuỗi ISO có offset/Z giữ nguyên; không có offset thì hiểu là giờ VN. */
     public static Instant parseDateTime(String value) {
         try {

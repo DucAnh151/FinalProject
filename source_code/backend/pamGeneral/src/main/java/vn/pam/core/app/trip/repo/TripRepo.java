@@ -80,6 +80,15 @@ public interface TripRepo extends JpaRepository<Trip, Long> {
     @EntityGraph(attributePaths = {FULL_GRAPH_ROUTE_ORIGIN, FULL_GRAPH_ROUTE_DEST, "operator", "vehicle.vehicleType"})
     List<Trip> findByAssignedDriverIdOrderByDepartureTimeAsc(Long driverId);
 
+    /** D-12: chuyến của tài xế khởi hành từ mốc `from` trở đi. */
+    @EntityGraph(attributePaths = {FULL_GRAPH_ROUTE_ORIGIN, FULL_GRAPH_ROUTE_DEST, "operator", "vehicle.vehicleType"})
+    List<Trip> findByAssignedDriverIdAndDepartureTimeGreaterThanEqualOrderByDepartureTimeAsc(Long driverId, Instant from);
+
+    /** Đổi vai trò khỏi DRIVER: bỏ gán khỏi các chuyến chưa chạy (theo danh sách trạng thái). */
+    @Modifying
+    @Query("update Trip t set t.assignedDriverId = null where t.assignedDriverId = :driverId and t.status in :statuses")
+    int clearDriverFromTrips(@Param("driverId") Long driverId, @Param("statuses") java.util.Collection<String> statuses);
+
     @EntityGraph(attributePaths = {"vehicle.vehicleType"})
     Optional<Trip> findWithVehicleById(Long id);
 

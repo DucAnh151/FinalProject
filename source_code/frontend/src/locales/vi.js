@@ -1,3 +1,9 @@
+import { MAX_SEATS_PER_BOOKING, REFUND_RATE } from '@/constants/businessRules'
+
+// BR-02 / BR-04: lấy từ hằng số để không lệch với backend
+const REFUND_PCT = Math.round(REFUND_RATE * 100)
+const FEE_PCT    = 100 - REFUND_PCT
+
 // Chuỗi giao diện tiếng Việt (ngôn ngữ mặc định)
 export default {
   // Common nav
@@ -148,6 +154,9 @@ export default {
 
   // Seat map
   seatMap: {
+    errLoadSeats:   'Không tải được sơ đồ ghế, vui lòng thử lại',
+    errLoadStops:   'Không tải được điểm đón/trả của chuyến',
+    errLoadTrip:    'Không tải được thông tin chuyến',
     loading:      'Đang tải sơ đồ ghế...',
     available:    'Trống',
     locked:       'Đang giữ',
@@ -161,8 +170,8 @@ export default {
     bookBtn:      'ĐẶT',
     seatsSuffix:  'GHẾ →',
     booking:      'Đang đặt chỗ...',
-    maxNote:      'Tối đa 5 ghế mỗi lần đặt',
-    errMax:       'Tối đa 5 ghế mỗi lần đặt',
+    maxNote:      `Tối đa ${MAX_SEATS_PER_BOOKING} ghế mỗi lần đặt`,
+    errMax:       `Tối đa ${MAX_SEATS_PER_BOOKING} ghế mỗi lần đặt`,
     errFail:      'Đặt chỗ thất bại',
     errNoStops:   'Tuyến này chưa có điểm đón/trả, vui lòng chọn chuyến khác hoặc liên hệ nhà xe',
     perSeat:      'đ/ghế',
@@ -170,6 +179,8 @@ export default {
 
   // Booking
   booking: {
+    fillAllBtn:      'Đặt nhóm',
+    changedElsewhere: 'Đơn đặt vé đã thay đổi ở tab khác. Đang cập nhật lại.',
     loading:          'Đang tải thông tin...',
     countdownLabel:   '⏱ Ghế được giữ trong',
     countdownNote:    '— Hoàn tất trước khi hết giờ',
@@ -200,16 +211,18 @@ export default {
     errDropoff:       'Vui lòng chọn điểm trả',
     errStops:         'Không tải được điểm dừng',
     errReleaseSeats:  'Không huỷ được đơn giữ ghế; ghế sẽ tự nhả khi hết thời gian giữ.',
-    cancelWarning:    '⚠️ Lưu ý: Sau khi thanh toán, hủy vé sẽ bị tính phí 10% (hoàn lại 90% giá trị vé).',
+    cancelWarning:    `⚠️ Lưu ý: Sau khi thanh toán, hủy vé sẽ bị tính phí ${FEE_PCT}% (hoàn lại ${REFUND_PCT}% giá trị vé).`,
   },
 
   // Payment
   payment: {
+    errPinSetup:    'Cài đặt PIN thất bại',
+    errHoldExpired: 'Đơn đã hết thời gian giữ ghế. Vui lòng đặt lại vé.',
     step1:          'Xác nhận PIN',
     step2:          'Nhập OTP',
     step3:          'Hoàn tất',
     methodTitle:    'PHƯƠNG THỨC THANH TOÁN',
-    cancelWarning:  '⚠️ Hủy vé sau khi thanh toán sẽ mất 10% phí (hoàn 90%).',
+    cancelWarning:  `⚠️ Hủy vé sau khi thanh toán sẽ mất ${FEE_PCT}% phí (hoàn ${REFUND_PCT}%).`,
     pinTitle:       'MẬT KHẨU THANH TOÁN',
     pinNote:        'Nhập PIN 6 số bạn đã cài đặt',
     setPinLabel:    'Chưa cài PIN?',
@@ -249,6 +262,11 @@ export default {
 
   // My Tickets
   tickets: {
+    errCancel:     'Hủy vé thất bại',
+    errComplete:   'Xác nhận thất bại',
+    errReview:     'Lỗi khi gửi đánh giá',
+    errRating:     'Vui lòng chọn số sao',
+    passengerUnknown: 'Chưa khai',
     title:        'VÉ CỦA TÔI',
     sub:          'Lịch sử đặt vé và vé điện tử',
     filterAll:    'Tất cả',
@@ -269,7 +287,7 @@ export default {
     payNow:       'Thanh toán ngay',
     cancelFree:   'Hủy đặt vé (Không mất phí)',
     refundNote:   '⚠️ Vé đã thanh toán. Hủy vé sẽ được hoàn lại',
-    refundRate:   '90%',
+    refundRate:   `${REFUND_PCT}%`,
     refundSuffix: 'vào tài khoản cá nhân.',
     loyalExempt:  'Khách hàng thân thiết được miễn phí hủy vé',
     cancelBtn:    'HỦY VÉ & NHẬN HOÀN TIỀN',
@@ -288,6 +306,7 @@ export default {
 
   // Settings
   settings: {
+    errTopupConfirm: 'Xác nhận thất bại',
     title:          'Cài đặt cá nhân',
     sub:            'Quản lý hồ sơ, ảnh đại diện và mã PIN thanh toán.',
     walletLabel:    'Số dư ví',
@@ -331,6 +350,30 @@ export default {
   },
 
   // Admin
+  // Modal thêm xe (admin)
+  vehicleForm: {
+    title:         'Thêm Xe Mới',
+    operator:      'Nhà xe *',
+    operatorPick:  '-- Chọn nhà xe --',
+    type:          'Loại xe *',
+    typePh:        'VD: Limousine 16, Giường nằm 40...',
+    typeHint:      'Nhập tên loại xe mới hoặc tên đã có. Hệ thống tự tạo nếu chưa tồn tại.',
+    seats:         'Số ghế *',
+    seatsPh:       'VD: 16, 34, 40...',
+    seatsHint:     'Số ghế sẽ được dùng để tạo sơ đồ chọn ghế cho khách hàng.',
+    plate:         'Biển số xe *',
+    platePh:       'VD: 51B-123.45',
+    name:          'Tên xe (tùy chọn)',
+    namePh:        'VD: Giường nằm VIP',
+    cancel:        'Hủy',
+    save:          'Thêm xe',
+    saving:        'Đang lưu...',
+    errRequired:   'Vui lòng điền đầy đủ thông tin bắt buộc',
+    errSeats:      'Số ghế phải từ 1 đến 60',
+    errFail:       'Lỗi khi thêm xe',
+    seatsSuffix:   'ghế',
+  },
+
   admin: {
     tabs: {
       operators:'🏢 Nhà xe',

@@ -20,7 +20,24 @@ import vn.pam.core.app.booking.entity.Booking;
 public interface BookingRepo extends JpaRepository<Booking, Long> {
 
     @EntityGraph(attributePaths = {"trip.route.originProvince", "trip.route.destinationProvince"})
-    List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+
+    /** D-9: khách đã có đơn tiền mặt chờ thu khác trên cùng chuyến chưa. */
+    boolean existsByUserIdAndTripIdAndStatusAndPaymentMethodAndIdNot(Long userId, Long tripId, String status,
+                                                                    String paymentMethod, Long id);
+
+    /** D-9: id đơn tiền mặt chờ thu của 1 chuyến (hook khi chuyến COMPLETED/CANCELLED). */
+    @Query("select b.id from Booking b where b.tripId = :tripId and b.status = :status and b.paymentMethod = :method")
+    List<Long> findIdsByTripAndStatusAndMethod(@Param("tripId") Long tripId,
+                                               @Param("status") String status,
+                                               @Param("method") String method);
+
+    /** D-9: id đơn tiền mặt chờ thu của các chuyến đã khởi hành trước mốc cutoff (job dọn dự phòng). */
+    @Query("select b.id from Booking b where b.status = :status and b.paymentMethod = :method "
+            + "and b.trip.departureTime < :cutoff")
+    List<Long> findIdsByStatusAndMethodDepartedBefore(@Param("status") String status,
+                                                      @Param("method") String method,
+                                                      @Param("cutoff") Instant cutoff);
 
     /** Khoá booking khi hủy/thanh toán — chặn hoàn tiền hoặc trừ tiền 2 lần. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

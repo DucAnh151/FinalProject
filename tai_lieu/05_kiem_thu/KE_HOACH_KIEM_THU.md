@@ -102,6 +102,20 @@ Kiểm tra thêm: trang **Quy định** `/quy-dinh` hiển thị 3 mục không 
 | NT-25 | OTP (L-19) | Gửi 2 request `confirm` song song cùng OTP | Chỉ 1 thành công |
 | NT-26 | Seed (L-23) | Chạy `DML/01`, đăng nhập khach1/khach2/khach3, mở Vé của tôi | Mỗi khách thấy đơn của mình; khach3 VIP đơn 280.000đ |
 
+## 4c. Nghiệm thu PYC-03 — phần backend (chạy lại file `sql/views/03_v_revenue_by_day.sql`)
+
+| Mã | Chủ đề | Thao tác | Mong đợi |
+|---|---|---|---|
+| NT-27 | Tiền mặt (D-9) | Khách tạo 2 đơn cùng chuyến, đăng ký CASH cả hai | Đơn 2 → 409 tiếng Việt; gọi lại CASH cho đơn 1 vẫn thành công |
+| NT-28 | Tự huỷ tiền mặt (D-9) | Tài xế `PUT /driver/trips/{id}/complete` (hoặc admin đặt chuyến COMPLETED/CANCELLED) khi còn đơn CASH chưa thu | Đơn → CANCELLED, ghế AVAILABLE, khách có thông báo; job dọn dự phòng log `[CashPendingCleaner]` |
+| NT-29 | Khiếu nại (D-10) | Đơn online PENDING hết hạn bị job huỷ (khách đã khởi tạo thanh toán VNPAY/MOMO/CARD) → `GET /bookings/my` | `canComplain=true`; gửi PAID_BUT_PENDING + ảnh → admin duyệt: ví được cộng, ghế không bị nhả lần nữa; sau đó `canComplain=false` |
+| NT-30 | Thanh toán (D-13) | Khởi tạo thanh toán online 2 lần cho cùng đơn | Payment PENDING cũ chuyển FAILED; OTP cũ không còn dùng được |
+| NT-31 | Giới hạn (D-12) | Khách >100 đơn gọi `/bookings/my`; tài xế có chuyến cũ hơn 30 ngày | 100 đơn mới nhất; chuyến cũ không còn trong danh sách |
+| NT-32 | Soát vé | Quét cùng 1 QR 2 lần đồng thời; quét vé chuyến khởi hành cách hôm nay > 12 giờ | 1 lần thành công; còn lại "Vé đã được sử dụng" / 400 |
+| NT-33 | Đổi vai trò | Admin đổi CUSTOMER có PIN → DRIVER; đổi DRIVER có chuyến OPEN → CUSTOMER | PIN bị xoá; chuyến OPEN/CLOSED mất tài xế phân công |
+| NT-34 | Đăng nhập | Đăng nhập SĐT không tồn tại và SĐT đúng + mật khẩu sai | Cùng thông báo, cùng 401; sai 5 lần vẫn khoá 15 phút (429) |
+| NT-35 | Tổng quan | Admin `GET /api/admin/overview` | `{operatorCount, tripCount, bookingCount, revenue}`; revenue = tổng doanh thu ở `/admin/stats`; CUSTOMER → 403 |
+
 ## 5. Đối soát SQL (sau khi chạy `sql/views` + `sql/congthuctinhtoan`)
 
 ```sql

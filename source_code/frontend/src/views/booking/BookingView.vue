@@ -29,7 +29,7 @@
               class="btn-fill-all"
               @click="fillAllAsBooker"
             >
-              {{ ui.t.booking.fillAllBtn }} 👥 Đặt nhóm
+              👥 {{ ui.t.booking.fillAllBtn }}
             </button>
           </div>
 
@@ -170,7 +170,7 @@
 
 <script setup>
 // BookingView: Handles passenger details entry and route stops selection
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useBookingStore } from '@/store/modules/booking'
@@ -196,6 +196,15 @@ const errors       = ref({})
 const timeLeft     = ref(SEAT_LOCK_SECONDS) // BR-01
 
 let countdown = null
+
+// Tab khác đổi đơn đang đặt → báo và nạp lại đúng đơn (hoặc về trang chủ nếu không còn đơn)
+const enteredBookingId = bookStore.bookingId
+watch(() => bookStore.remoteTick, () => {
+  if (bookStore.bookingId === enteredBookingId) return
+  alert(ui.t.booking.changedElsewhere)
+  if (bookStore.hasActiveBooking) window.location.reload()
+  else router.replace('/')
+})
 
 // Điểm đón = PICKUP hoặc BOTH
 const pickupStops = computed(() =>

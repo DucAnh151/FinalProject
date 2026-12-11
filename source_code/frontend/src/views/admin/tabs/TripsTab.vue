@@ -115,7 +115,7 @@ const props = defineProps({
   // Tab Nhà xe vừa thêm/đổi trạng thái chuyến → { key, source }
   sync:    { type: Object, default: () => ({ key: 0, source: '' }) },
 })
-const emit = defineEmits(['total', 'trips-changed'])
+const emit = defineEmits(['trips-changed'])
 
 const ui = useUiStore()
 const { formatPrice, formatDateTime } = useFormat()
@@ -162,7 +162,6 @@ const filteredTrips = computed(() => {
 })
 
 onMounted(loadTrips)
-watch(tripTotal, n => emit('total', n), { immediate: true })
 // Đổi bộ lọc trạng thái → về trang 1 và tải lại từ server
 watch(tripFilter, () => { tripPage.value = 1; loadTrips() })
 watch(() => props.sync.key, () => { if (props.sync.source !== 'trips') loadTrips() })

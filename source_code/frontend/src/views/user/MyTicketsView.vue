@@ -20,7 +20,7 @@
           >
             {{ f.label }}
           </button>
-          <button class="btn-refresh" @click="loadBookings" :disabled="loading" :title="ui.locale === 'vi' ? 'Làm mới' : 'Refresh'">
+          <button class="btn-refresh" @click="loadBookings()" :disabled="loading" :title="ui.locale === 'vi' ? 'Làm mới' : 'Refresh'">
             {{ loading ? '...' : '↺' }}
           </button>
         </div>
@@ -124,36 +124,31 @@ const filteredBookings = computed(() => {
   return bookings.value.filter(b => b.status === activeFilter.value)
 })
 
-// Tự động poll 15s khi đang xem booking CASH_PENDING
-watch(selectedBooking, (booking) => {
+// Tự động poll 15s khi đang xem booking CASH_PENDING (cập nhật âm thầm, không bật spinner toàn trang)
+function stopCashPoll() {
   if (cashPollInterval) { clearInterval(cashPollInterval); cashPollInterval = null }
-  if (booking?.status === 'CASH_PENDING') {
-    cashPollInterval = setInterval(async () => {
-      await loadBookings()
-      // Cập nhật selectedBooking từ danh sách mới
-      const refreshed = bookings.value.find(b => b.id === booking.id)
-      if (refreshed) {
-        selectedBooking.value = refreshed
-        // Nếu đã chuyển sang CONFIRMED → dừng polling
-        if (refreshed.status === 'CONFIRMED') {
-          clearInterval(cashPollInterval)
-          cashPollInterval = null
-        }
-      }
-    }, 15000)
-  }
+}
+
+watch(selectedBooking, (booking) => {
+  stopCashPoll()
+  if (booking?.status !== 'CASH_PENDING') return
+  cashPollInterval = setInterval(async () => {
+    await loadBookings(true)
+    const refreshed = bookings.value.find(b => b.id === booking.id)
+    if (refreshed) selectedBooking.value = refreshed
+    // Hết đơn tiền mặt chờ thu (đã xác nhận / huỷ) → dừng poll
+    if (!refreshed || refreshed.status !== 'CASH_PENDING') stopCashPoll()
+  }, 15000)
 })
 
 onMounted(async () => {
   await loadBookings()
 })
 
-onUnmounted(() => {
-  if (cashPollInterval) { clearInterval(cashPollInterval); cashPollInterval = null }
-})
+onUnmounted(stopCashPoll)
 
-async function loadBookings() {
-  loading.value = true
+async function loadBookings(silent = false) {
+  if (!silent) loading.value = true
   try {
     const res = await bookingApi.getMyBookings({ params: { userId: auth.user.id } })
     bookings.value = res.data

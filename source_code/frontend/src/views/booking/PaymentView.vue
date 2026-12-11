@@ -33,6 +33,9 @@
           <!-- STEP 1: Chọn phương thức + nhập PIN -->
           <div v-if="step === 1">
             <div class="panel-title">{{ ui.t.payment.methodTitle }}</div>
+            <div v-if="paymentData.expiresAt" :class="['hold-timer', { expired: holdExpired }]">
+              {{ holdExpired ? ui.t.payment.errHoldExpired : `${ui.t.booking.countdownLabel} ${holdLabel}` }}
+            </div>
             <div class="cancel-warning">{{ ui.t.payment.cancelWarning }}</div>
 
             <div class="gateway-list">
@@ -166,7 +169,7 @@
             {{ paymentData.trip?.origin }} → {{ paymentData.trip?.destination }}
           </div>
           <div class="s-time">{{ formatTime(paymentData.trip?.departureTime) }}</div>
-          <div class="s-meta">{{ paymentData.trip?.operator }}</div>
+          <div v-if="paymentData.trip?.operator" class="s-meta">{{ paymentData.trip.operator }}</div>
 
           <div class="summary-divider"></div>
 
@@ -199,7 +202,7 @@
 
 <script setup>
 import TicketQr from '@/components/TicketQr/TicketQr.vue'
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useBookingStore } from '@/store/modules/booking'
@@ -210,16 +213,17 @@ import * as paymentApi from '@/domains/pam/payment'
 const router = useRouter()
 const auth   = useAuthStore()
 const ui     = useUiStore()
+const bookStore = useBookingStore()
 
 // Synchronous init — no spinner flash
 function loadPaymentData() {
-  const bookStore = useBookingStore()
   if (bookStore.bookingId && bookStore.selectedTrip) {
     return {
       bookingId:  bookStore.bookingId,
       trip:       bookStore.selectedTrip,
       seats:      bookStore.seats,
       totalPrice: bookStore.totalPrice,
+      expiresAt:  bookStore.expiresAt,
     }
   }
   return null
@@ -230,6 +234,32 @@ const paymentData     = ref(loadPaymentData())
 if (!paymentData.value) {
   router.push('/')
 }
+
+// Đếm ngược hạn giữ ghế (BR-01); hết hạn thì chặn thanh toán
+const timeLeft    = ref(0)
+const holdExpired = computed(() => !!paymentData.value?.expiresAt && timeLeft.value <= 0)
+const holdLabel   = computed(() => {
+  const m = String(Math.floor(timeLeft.value / 60)).padStart(2, '0')
+  const sec = String(timeLeft.value % 60).padStart(2, '0')
+  return `${m}:${sec}`
+})
+let holdTimer = null
+
+function tickHold() {
+  const exp = paymentData.value?.expiresAt
+  timeLeft.value = exp ? Math.max(0, Math.floor((new Date(exp) - Date.now()) / 1000)) : 0
+}
+tickHold()
+if (paymentData.value?.expiresAt) holdTimer = setInterval(tickHold, 1000)
+onUnmounted(() => { if (holdTimer) clearInterval(holdTimer) })
+
+// Tab khác đổi đơn đang đặt → báo và đưa về bước phù hợp
+const enteredBookingId = paymentData.value?.bookingId
+watch(() => bookStore.remoteTick, () => {
+  if (step.value === 3 || bookStore.bookingId === enteredBookingId) return
+  alert(ui.t.booking.changedElsewhere)
+  router.replace(bookStore.hasActiveBooking ? '/booking' : '/')
+})
 
 const step            = ref(1)
 const selectedGateway = ref('WALLET')
@@ -268,7 +298,7 @@ async function setPin() {
     pinSetOk.value = true
     newPin.value = ''
   } catch (e) {
-    pinSetMsg.value = e.response?.data?.error || 'PIN setup failed'
+    pinSetMsg.value = e.response?.data?.error || ui.t.payment.errPinSetup
     pinSetOk.value = false
   } finally {
     settingPin.value = false
@@ -281,6 +311,11 @@ async function initPayment() {
 
   if (!isCash && (!pin.value || pin.value.length !== 6)) {
     errors.value.pin = ui.t.payment.errPin
+    return
+  }
+
+  if (holdExpired.value) {
+    errors.value.general = ui.t.payment.errHoldExpired
     return
   }
 
@@ -321,7 +356,6 @@ async function initPayment() {
 }
 
 function clearBookingSession() {
-  const bookStore = useBookingStore()
   bookStore.clear()
 }
 
@@ -620,4 +654,6 @@ function formatPrice(p) {
   background: var(--tag-bg); border-radius: 6px;
   padding: 0.4rem; font-size: 0.78rem; color: var(--muted);
 }
+.hold-timer { margin-bottom: 0.75rem; font-weight: 600; color: var(--accent); }
+.hold-timer.expired { color: #ef4444; }
 </style>

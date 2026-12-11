@@ -392,7 +392,7 @@ async function confirmTopup() {
     await auth.refreshUser()  // số dư + hạng VIP theo backend
     await loadWallet()
   } catch (e) {
-    rechargeMsg.value = e.response?.data?.error || 'Xác nhận thất bại'
+    rechargeMsg.value = e.response?.data?.error || ui.t.settings.errTopupConfirm
     rechargeOk.value  = false
   } finally { recharging.value = false }
 }

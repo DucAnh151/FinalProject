@@ -73,8 +73,6 @@ import Pager from '@/components/Pager/Pager.vue'
 import './adminTab.css'
 
 // Tab Đặt vé: danh sách phân trang + tìm kiếm + lọc trạng thái / nhà xe.
-const emit = defineEmits(['total'])
-
 const ui = useUiStore()
 const { formatPrice, formatDateTime } = useFormat()
 
@@ -98,7 +96,6 @@ const filteredBookings = computed(() => {
 })
 
 onMounted(loadBookings)
-watch(bookingTotal, n => emit('total', n), { immediate: true })
 // Đổi bộ lọc trạng thái → về trang 1 và tải lại từ server
 watch(bookingFilter, () => { bookingPage.value = 1; loadBookings() })
 

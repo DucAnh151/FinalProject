@@ -7,7 +7,7 @@
 
     <div class="route-grid">
       <article v-for="route in popularRoutes" :key="route.id" class="route-card reveal">
-        <img :src="resolveImageUrl(route.imageUrl) || '/images/routes/ha-noi-da-nang.png'" :alt="route.description" />
+        <img loading="lazy" :src="resolveImageUrl(route.imageUrl) || '/images/routes/ha-noi-da-nang.png'" :alt="route.description" />
         <div class="route-body">
           <h3>{{ route.origin }} → {{ route.destination }}</h3>
           <p>{{ route.description }}</p>
@@ -28,7 +28,7 @@
 
     <div class="operator-grid">
       <article v-for="operator in operators" :key="operator.id" class="operator-card reveal">
-        <img :src="resolveImageUrl(operator.logoUrl) || '/images/operators/phuong-trang.png'" :alt="operator.name" />
+        <img loading="lazy" :src="resolveImageUrl(operator.logoUrl) || '/images/operators/phuong-trang.png'" :alt="operator.name" />
         <div>
           <h3>{{ operator.name }}</h3>
           <p>{{ operator.description || operator.hotline }}</p>
@@ -61,7 +61,7 @@
 
     <div class="offer-grid">
       <article v-for="banner in banners" :key="banner.id" class="offer-card reveal">
-        <img :src="resolveImageUrl(banner.imageUrl) || '/images/banners/phuong-trang-offer.png'" :alt="banner.title" />
+        <img loading="lazy" :src="resolveImageUrl(banner.imageUrl) || '/images/banners/phuong-trang-offer.png'" :alt="banner.title" />
         <div>
           <h3>{{ banner.title }}</h3>
           <p>{{ t.offerSub }}</p>

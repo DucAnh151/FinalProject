@@ -50,7 +50,7 @@ const popularRoutes = ref([])
 const operators = ref([])
 const banners = ref([])
 const reviews = ref([])
-const stats = ref({ trips: 1000, operators: 50, customers: 12000, rating: null })
+const stats = ref(null)   // null = không tải được số liệu thật → HeroSearch ẩn thẻ số liệu
 const ready = ref(false)   // đã tải xong tỉnh + dữ liệu landing
 
 onMounted(async () => {
@@ -80,25 +80,19 @@ async function loadProvinces() {
 }
 
 async function loadLandingData() {
-  try {
-    const [routesRes, operatorsRes, statsRes, bannersRes, reviewsRes] = await Promise.all([
-      landingApi.getPopularRoutes(),
-      landingApi.getFeaturedOperators(),
-      landingApi.getLandingStats(),
-      landingApi.getBanners(),
-      reviewApi.getRecentReviews({ params: { limit: 8 } }),
-    ])
-    popularRoutes.value = routesRes.data
-    operators.value = operatorsRes.data
-    banners.value = bannersRes.data
-    stats.value = statsRes.data
-    reviews.value = reviewsRes.data
-  } catch {
-    popularRoutes.value = fallbackRoutes()
-    operators.value = fallbackOperators()
-    banners.value = fallbackBanners()
-    reviews.value = []
-  }
+  // Mỗi phần tải độc lập: phần nào lỗi thì chỉ phần đó dùng fallback
+  const [routesRes, operatorsRes, statsRes, bannersRes, reviewsRes] = await Promise.allSettled([
+    landingApi.getPopularRoutes(),
+    landingApi.getFeaturedOperators(),
+    landingApi.getLandingStats(),
+    landingApi.getBanners(),
+    reviewApi.getRecentReviews({ params: { limit: 8 } }),
+  ])
+  popularRoutes.value = routesRes.status === 'fulfilled' ? routesRes.value.data : fallbackRoutes()
+  operators.value     = operatorsRes.status === 'fulfilled' ? operatorsRes.value.data : fallbackOperators()
+  banners.value       = bannersRes.status === 'fulfilled' ? bannersRes.value.data : fallbackBanners()
+  stats.value         = statsRes.status === 'fulfilled' ? statsRes.value.data : null
+  reviews.value       = reviewsRes.status === 'fulfilled' ? reviewsRes.value.data : []
 }
 
 let revealObserver = null

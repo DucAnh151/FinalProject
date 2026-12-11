@@ -1,6 +1,9 @@
 // Quản trị: nhà xe, xe, chuyến, lịch chạy, người dùng, thông báo, báo cáo
 import http from '@/utils/http/axios'
 
+// Tổng quan (4 thẻ đầu trang): { operatorCount, tripCount, bookingCount, revenue }
+export const getOverview = (config) => http.get('/admin/overview', config)
+
 // Nhà xe
 export const getOperators = (config) => http.get('/admin/operators', config)
 export const getOperatorDetail = (id, config) => http.get(`/admin/operators/${id}`, config)

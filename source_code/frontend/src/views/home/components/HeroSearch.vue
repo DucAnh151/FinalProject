@@ -59,7 +59,7 @@ import { useBookingStore } from '@/store/modules/booking'
 // Hero: form tìm chuyến + dải số liệu (trust). Section "Tuyến phổ biến" gọi searchRoute() để điền sẵn form.
 const props = defineProps({
   provinces: { type: Array, default: () => [] },
-  stats:     { type: Object, required: true },
+  stats:     { type: Object, default: null },    // null = chưa có số liệu thật → ẩn các thẻ số liệu
   ready:     { type: Boolean, default: false },   // dữ liệu landing đã tải xong → chạy hiệu ứng đếm số
 })
 
@@ -79,12 +79,16 @@ const form = ref({
   departureDate: today,
 })
 
-const trustCards = computed(() => [
-  { icon: '⌁', label: t.value.trustTrips,     value: Math.max(props.stats.trips, 1000),    suffix: '+' },
-  { icon: '◇', label: t.value.trustOperators, value: Math.max(props.stats.operators, 50),  suffix: '+' },
-  { icon: '★', label: t.value.trustRating,     value: props.stats.rating,                suffix: '★', decimal: true },
-  { icon: '☎', label: t.value.trustSupport,    value: 24,                                   suffix: '/7' },
-])
+// Chỉ hiện số liệu thật từ backend (không dùng số mặc định giả); thiếu thì ẩn thẻ
+const trustCards = computed(() => {
+  const st = props.stats
+  const cards = []
+  if (st?.trips > 0)     cards.push({ key: 'trips',     icon: '⌁', label: t.value.trustTrips,     suffix: '+' })
+  if (st?.operators > 0) cards.push({ key: 'operators', icon: '◇', label: t.value.trustOperators, suffix: '+' })
+  if (st?.rating > 0)    cards.push({ key: 'rating',    icon: '★', label: t.value.trustRating,    suffix: '★', decimal: true })
+  cards.push({ key: 'support', icon: '☎', label: t.value.trustSupport, value: 24, suffix: '/7' })
+  return cards
+})
 
 watch(() => props.ready, (isReady) => { if (isReady) animateStats() }, { immediate: true })
 
@@ -130,10 +134,10 @@ function animateStats() {
   const duration = 900
   const startedAt = performance.now()
   const targets = {
-    trips:     Math.max(props.stats.trips || 0, 1000),
-    operators: Math.max(props.stats.operators || 0, 50),
-    customers: Math.max(props.stats.customers || 0, 12000),
-    rating:    props.stats.rating || 0,
+    trips:     props.stats?.trips || 0,
+    operators: props.stats?.operators || 0,
+    customers: props.stats?.customers || 0,
+    rating:    props.stats?.rating || 0,
   }
 
   function tick(now) {
@@ -151,9 +155,8 @@ function animateStats() {
 }
 
 function formatMetric(item) {
-  if (item.decimal) return props.stats.rating ? `${displayed.value.rating.toFixed(1)}${item.suffix}` : t.value.noRating
-  const key = item.label === t.value.trustOperators ? 'operators' : item.value === 24 ? null : 'trips'
-  const value = key ? displayed.value[key] : item.value
+  if (item.decimal) return `${displayed.value.rating.toFixed(1)}${item.suffix}`
+  const value = item.key === 'support' ? item.value : displayed.value[item.key]
   return `${Number(value).toLocaleString('vi-VN')}${item.suffix}`
 }
 

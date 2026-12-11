@@ -184,6 +184,15 @@ public class PaymentServiceImpl implements PaymentService {
 
     /** BR-10 / BR-15: tiền mặt — giữ ghế luôn, đơn PENDING chờ tài xế được phân công xác nhận. */
     private PaymentInitiateSdo registerCash(Booking booking) {
+        // D-9: khoá dòng user để hai đơn của cùng khách đăng ký tiền mặt song song không cùng qua được kiểm giới hạn
+        userLookup.requireForUpdate(booking.getUserId());
+        boolean otherCash = bookingRepo.existsByUserIdAndTripIdAndStatusAndPaymentMethodAndIdNot(
+                booking.getUserId(), booking.getTripId(), AppStatus.Booking.PENDING,
+                AppStatus.PaymentMethod.CASH, booking.getId());
+        if (otherCash) {
+            throw BusinessException.conflict("Bạn đã có một đơn thanh toán tiền mặt chờ thu cho chuyến này. "
+                    + "Vui lòng thanh toán hoặc hủy đơn đó trước khi đặt thêm.");
+        }
         Payment payment = newPayment(booking, AppStatus.Gateway.CASH);
         booking.setExpiresAt(null);
         booking.setPaymentMethod(AppStatus.PaymentMethod.CASH);
@@ -205,6 +214,8 @@ public class PaymentServiceImpl implements PaymentService {
         }
         walletService.verifyPin(user, pin, "Mật khẩu thanh toán không đúng");
 
+        // D-13: khởi tạo lại → các thanh toán PENDING cũ của đơn này thành FAILED (OTP cũ cũng hết giá trị)
+        paymentRepo.updateStatusByBooking(booking.getId(), AppStatus.Payment.PENDING, AppStatus.Payment.FAILED);
         Payment payment = newPayment(booking, gateway);
         String otp = otpService.issue(user.getId(), AppStatus.OtpPurpose.PAYMENT,
                 Map.of("paymentId", payment.getId(), "bookingId", booking.getId()));

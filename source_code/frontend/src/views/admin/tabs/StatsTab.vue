@@ -103,8 +103,6 @@ import './adminTab.css'
 const props = defineProps({
   active: { type: Boolean, default: false },  // tab đang được chọn → tải lại nếu chưa có dữ liệu
 })
-const emit = defineEmits(['revenue'])
-
 const ui = useUiStore()
 const { formatPrice, formatPriceShort, formatDayLabel } = useFormat()
 
@@ -156,8 +154,7 @@ const topDays = computed(() =>
   [...(statsData.value.revenueByDay || [])].sort((a, b) => b.revenue - a.revenue).slice(0, 5)
 )
 
-onMounted(loadStats)  // thẻ doanh thu ở đầu trang lấy từ thống kê
-watch(() => statsData.value.summary?.totalRevenue, v => emit('revenue', v || 0), { immediate: true })
+onMounted(loadStats)
 watch(() => props.active, (on) => {
   if (on && !statsData.value.revenueByDay?.length) loadStats()
 })

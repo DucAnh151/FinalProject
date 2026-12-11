@@ -52,6 +52,10 @@
             <span class="info-key">{{ ui.t.tickets.seatsLabel }}</span>
             <span class="info-val">{{ booking.seats.join(', ') }}</span>
           </div>
+          <div v-for="sd in booking.seatDetails" :key="sd.seatId" class="info-row">
+            <span class="info-key">{{ sd.seatName }}</span>
+            <span class="info-val">{{ sd.passengerName || ui.t.tickets.passengerUnknown }}</span>
+          </div>
           <div class="info-row">
             <span class="info-key">{{ ui.t.tickets.bookedAt }}</span>
             <span class="info-val">{{ formatDateTime(booking.createdAt) }}</span>
@@ -63,7 +67,7 @@
         </div>
 
         <!-- Nút hành động cho vé -->
-        <div v-if="['CONFIRMED','PENDING','CASH_PENDING','COMPLETED'].includes(booking.status)" class="action-section">
+        <div v-if="['CONFIRMED','PENDING','CASH_PENDING','COMPLETED','CANCELLED'].includes(booking.status)" class="action-section">
           <!-- 1. PENDING: Thanh toán ngay / Hủy đơn -->
           <div v-if="booking.status === 'PENDING'" class="pending-actions">
             <button
@@ -215,8 +219,11 @@ const reviewSuccess   = ref('')
 const showComplaint   = ref(false)
 
 // BR-20: loại khiếu nại khả dụng cho đơn (backend kiểm lại)
+// D-10: canComplain do backend tính (false → ẩn nút); undefined → giữ logic cũ
 function complaintTypesFor(b) {
+  if (b.canComplain === false) return []
   if (b.status === 'PENDING') return ['PAID_BUT_PENDING']
+  if (b.status === 'CANCELLED') return b.canComplain ? ['PAID_BUT_PENDING'] : []  // D-10: huỷ do hết hạn nhưng đã có thanh toán
   if (b.status !== 'CONFIRMED' || b.tripStatus === 'COMPLETED') return []
   return b.tripStatus === 'CANCELLED' ? ['TRIP_CANCELLED_BY_OPERATOR', 'FORCE_MAJEURE'] : ['FORCE_MAJEURE']
 }
@@ -227,14 +234,21 @@ function onComplaintSubmitted() {
 }
 
 function payBooking(booking) {
-  // Đưa đơn vào store để PaymentView đọc (cùng cấu trúc với luồng đặt vé)
+  // BR-01: đơn đã hết hạn giữ ghế thì không cho thanh toán
+  if (booking.expiresAt && new Date(booking.expiresAt) <= new Date()) {
+    cancelError.value = ui.t.payment.errHoldExpired
+    return
+  }
+  // Đưa đơn vào store để PaymentView/BookingView đọc (cùng cấu trúc với luồng đặt vé)
   useBookingStore().setPaymentTarget({
     bookingId: booking.id,
+    expiresAt: booking.expiresAt,
     trip: {
+      id: booking.tripId,
       origin: booking.origin,
       destination: booking.destination,
       departureTime: booking.departure,
-      operator: booking.trip?.operator || 'PAM Travel',
+      price: booking.trip?.price,
     },
     seats: booking.seatDetails.map(sd => ({
       seatId: sd.seatId,
@@ -242,7 +256,9 @@ function payBooking(booking) {
     })),
     totalPrice: booking.totalAmount
   })
-  router.push('/payment')
+  // Đơn chưa khai hành khách → đi bước nhập hành khách/điểm đón trả trước
+  const needPassengers = booking.seatDetails.some(sd => !sd.passengerName)
+  router.push(needPassengers ? '/booking' : '/payment')
 }
 
 async function cancelBooking(booking) {
@@ -265,7 +281,7 @@ async function cancelBooking(booking) {
       emit('cancelled')
     }
   } catch (e) {
-    cancelError.value = e.response?.data?.error || 'Cancellation failed'
+    cancelError.value = e.response?.data?.error || ui.t.tickets.errCancel
   } finally {
     cancelling.value = false
   }
@@ -278,7 +294,7 @@ async function completeBooking(booking) {
     const res = await bookingApi.completeBooking(booking.id, { userId: auth.user.id })
     if (res.data.success) emit('reload')
   } catch (e) {
-    completeError.value = e.response?.data?.error || 'Confirm failed'
+    completeError.value = e.response?.data?.error || ui.t.tickets.errComplete
   } finally {
     completing.value = false
   }
@@ -287,7 +303,7 @@ async function completeBooking(booking) {
 async function submitReview(booking) {
   reviewError.value = ''
   reviewSuccess.value = ''
-  if (!reviewRating.value) { reviewError.value = 'Vui lòng chọn số sao'; return }
+  if (!reviewRating.value) { reviewError.value = ui.t.tickets.errRating; return }
 
   submittingReview.value = true
   try {
@@ -303,7 +319,7 @@ async function submitReview(booking) {
     reviewComment.value = ''
     emit('reload')
   } catch (e) {
-    reviewError.value = e.response?.data?.error || 'Lỗi khi gửi đánh giá'
+    reviewError.value = e.response?.data?.error || ui.t.tickets.errReview
   } finally {
     submittingReview.value = false
   }

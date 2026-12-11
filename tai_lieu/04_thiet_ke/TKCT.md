@@ -18,13 +18,13 @@ Xác thực (PYC-01): JWT nằm trong cookie **HttpOnly** `pam_token` (`Path=/ap
 Mã lỗi: 400 dữ liệu sai / sai PIN-OTP-mật khẩu · 401 thiếu/sai token hoặc sai thông tin đăng nhập · 403 sai quyền, tài khoản khoá,
 vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị giữ, SĐT/email đã dùng) · 429 tài khoản/PIN đang khoá tạm (BR-19) hoặc gửi lại OTP quá sớm (BR-12) · 500 lỗi server.
 
-## 2. Danh sách endpoint (83)
+## 2. Danh sách endpoint (84)
 
 ### Auth — `AuthController`
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/api/auth/register` | Đăng ký CUSTOMER, trả `user` + ghi cookie `pam_token` (201) |
-| POST | `/api/auth/login` | Đăng nhập bằng SĐT/email + mật khẩu, trả `user` + ghi cookie; sai 5 lần → khoá 15 phút, 429 (BR-19) |
+| POST | `/api/auth/login` | Đăng nhập bằng SĐT/email + mật khẩu, trả `user` + ghi cookie; sai tài khoản hoặc sai mật khẩu → cùng 401 "Số điện thoại/email hoặc mật khẩu không đúng" (PYC-03, không lộ tài khoản tồn tại); sai 5 lần → khoá 15 phút, 429 (BR-19) |
 | POST | `/api/auth/logout` | Đăng xuất: tăng `token_version`, xoá cookie |
 | POST | `/api/auth/forgot-password` | Quên mật khẩu: body `{identifier}` → tạo OTP `RESET_PASSWORD` (BR-12). Luôn trả cùng một `message`; `otp` chỉ có khi `OTP_EXPOSE_IN_RESPONSE=true` và tài khoản tồn tại. Trong 60 giây chờ không phát mã mới (vẫn trả cùng thông báo) |
 | POST | `/api/auth/reset-password` | Body `{identifier, otp, newPassword}` → đổi mật khẩu, tăng `token_version`, mở khoá đăng nhập (BR-19). OTP sai/hết hạn/tài khoản không tồn tại → 400 |
@@ -53,7 +53,7 @@ vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị g
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/api/bookings` | Giữ ghế 5 phút (BR-01/02/03/13), tạo booking PENDING và lưu ghế vào `booking_seats` (tên/SĐT để trống); ghế bị giữ → 409. Trả `{ success, bookingId, status, expiresAt, totalAmount }` — `totalAmount` do backend tính (đã gồm VIP -20%, BR-08) |
-| GET | `/api/bookings/my?userId=` | Vé của tôi |
+| GET | `/api/bookings/my?userId=` | Vé của tôi — tối đa 100 đơn gần nhất (PYC-03 D-12). Mỗi phần tử có thêm `canComplain` (boolean, ở cuối): đơn chưa có khiếu nại PENDING và thuộc 1 trong 3 trường hợp BR-20 (kể cả đơn online đã bị huỷ do hết hạn giữ ghế mà khách có giao dịch cổng ngoài — D-10) |
 | PUT | `/api/bookings/{id}/passengers` | Khai hành khách: tập ghế gửi lên phải đúng bằng tập ghế của đơn, không trùng, tối đa 5 (BR-02); ghế phải đang LOCKED bởi chính người đặt |
 | POST | `/api/bookings/{id}/cancel` | Hủy (PYC-02 D-7: chỉ khi chuyến chưa khởi hành, chưa COMPLETED/CANCELLED; chuyến bị hủy → khiếu nại BR-20). Đã thanh toán → hoàn 90 % vào ví + ghi `refunds` COMPLETED (BR-04), trừ lại `total_tickets` (D-8) |
 | POST | `/api/bookings/{id}/complete` | Khách xác nhận đã đi (trip COMPLETED) → +1 chuyến, xét VIP |
@@ -61,7 +61,7 @@ vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị g
 ### Thanh toán — `PaymentController`
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/payments/initiate` | `gateway` chỉ nhận `WALLET`, `CASH`, `VNPAY`, `MOMO`, `CARD` (khác → 400; D-5). `VNPAY/MOMO/CARD` là cổng **giả lập**, bị từ chối (400) khi `PAYMENT_SIMULATED_ENABLED=false`. Yêu cầu chuyến OPEN/CLOSED chưa khởi hành, đủ tên + SĐT mọi ghế, ghế còn LOCKED bởi chính user. Tạo payment PENDING; online/ví → kiểm PIN, sinh OTP (BR-12) |
+| POST | `/api/payments/initiate` | `gateway` chỉ nhận `WALLET`, `CASH`, `VNPAY`, `MOMO`, `CARD` (khác → 400; D-5). `VNPAY/MOMO/CARD` là cổng **giả lập**, bị từ chối (400) khi `PAYMENT_SIMULATED_ENABLED=false`. Yêu cầu chuyến OPEN/CLOSED chưa khởi hành, đủ tên + SĐT mọi ghế, ghế còn LOCKED bởi chính user. Tạo payment PENDING (PYC-03 D-13: payment PENDING cũ của đơn → FAILED); online/ví → kiểm PIN, sinh OTP (BR-12). CASH: mỗi khách tối đa 1 đơn tiền mặt chờ thu / chuyến, vượt → 409 (D-9) |
 | POST | `/api/payments/confirm` | WALLET: kiểm PIN + OTP, trừ ví (BR-09); CASH: giữ booking chờ tài xế (BR-10/15) |
 | POST | `/api/payments/set-pin` | Đặt PIN 6 số (BR-11); DRIVER → 403 (BR-17) |
 
@@ -75,7 +75,7 @@ vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị g
 ### Vé — `TicketController`
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/tickets/check-in` | Tài xế quét QR: hợp lệ → USED; đã dùng/hủy → lỗi (AC-07). Chỉ tài xế được phân công |
+| POST | `/api/tickets/check-in` | Tài xế quét QR: hợp lệ → USED; đã dùng/hủy → lỗi (AC-07). Chỉ tài xế được phân công. PYC-03: đổi trạng thái nguyên tử (`UPDATE ... WHERE status = ISSUED`, 2 lần quét đồng thời chỉ 1 thành công) và chỉ soát chuyến khởi hành trong hôm nay (giờ VN) ± 12 giờ (400 nếu ngoài) |
 
 ### Đánh giá — `ReviewController`
 | Method | Path | Mô tả |
@@ -91,10 +91,10 @@ vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị g
 ### Tài xế — `DriverController`
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/api/driver/trips?driverId=` | Chuyến được phân công |
+| GET | `/api/driver/trips?driverId=` | Chuyến được phân công, chỉ chuyến khởi hành từ 30 ngày trước trở đi (PYC-03 D-12) |
 | GET | `/api/driver/trips/{tripId}/manifest` | Danh sách hành khách (CONFIRMED + tiền mặt chờ thu) |
 | PUT | `/api/driver/bookings/{id}/confirm-cash` | Xác nhận đã thu tiền mặt (BR-10) |
-| PUT | `/api/driver/trips/{id}/complete` | Hoàn thành chuyến (AC-16) |
+| PUT | `/api/driver/trips/{id}/complete` | Hoàn thành chuyến (AC-16). PYC-03 D-9: đơn tiền mặt chưa thu của chuyến tự huỷ + nhả ghế (admin đặt chuyến COMPLETED/CANCELLED cũng vậy; job `CashPendingCleanerScheduler` dọn dự phòng chuyến quá giờ khởi hành 24 giờ) |
 
 ### Admin — chuyến (`AdminTripController`)
 | Method | Path | Mô tả |
@@ -125,7 +125,7 @@ Body lịch chạy: `{ routeId, vehicleId, operatorId, departureTime "HH:mm" (gi
 ### Khiếu nại — `ComplaintController` (BR-20)
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/complaints` | Khách gửi khiếu nại `{ bookingId, type: PAID_BUT_PENDING \| TRIP_CANCELLED_BY_OPERATOR \| FORCE_MAJEURE, reason, imageUrl?, claimedAmount? }` → 201. Đơn phải của mình (403); mỗi đơn 1 khiếu nại `PENDING` (409). PAID_BUT_PENDING: đơn `PENDING`, `claimedAmount` > 0 và ≤ giá đơn, bắt buộc ảnh. TRIP_CANCELLED_BY_OPERATOR: chuyến `CANCELLED` + đơn `CONFIRMED` đã trả tiền. FORCE_MAJEURE: đơn `CONFIRMED` đã trả tiền, chuyến chưa hoàn thành, vé chưa dùng. Ảnh: đường dẫn `/uploads/...` lấy từ `POST /api/files/images` |
+| POST | `/api/complaints` | Khách gửi khiếu nại `{ bookingId, type: PAID_BUT_PENDING \| TRIP_CANCELLED_BY_OPERATOR \| FORCE_MAJEURE, reason, imageUrl?, claimedAmount? }` → 201. Đơn phải của mình (403); mỗi đơn 1 khiếu nại `PENDING` (409). PAID_BUT_PENDING: đơn `PENDING` hoặc đơn `CANCELLED` do hết hạn giữ ghế mà có giao dịch cổng ngoài (D-10; duyệt không nhả ghế lần nữa), `claimedAmount` > 0 và ≤ giá đơn, bắt buộc ảnh. TRIP_CANCELLED_BY_OPERATOR: chuyến `CANCELLED` + đơn `CONFIRMED` đã trả tiền. FORCE_MAJEURE: đơn `CONFIRMED` đã trả tiền, chuyến chưa hoàn thành, vé chưa dùng. Ảnh: đường dẫn `/uploads/...` lấy từ `POST /api/files/images` |
 | GET | `/api/complaints/my` | 50 khiếu nại gần nhất của tôi |
 
 ### Quy định — `PolicyController` (công khai)
@@ -151,7 +151,7 @@ Body lịch chạy: `{ routeId, vehicleId, operatorId, departureTime "HH:mm" (gi
 | PUT · DELETE | `/api/admin/users/{id}` | Sửa / xoá |
 | PUT | `/api/admin/users/{id}/reset-password` | Đặt lại mật khẩu (huỷ phiên cũ, mở khoá đăng nhập) |
 | POST | `/api/admin/users/{id}/unlock` | Mở khoá sớm đăng nhập + PIN đang bị khoá tạm (BR-19) |
-| PUT | `/api/admin/users/{id}/role` | Đổi CUSTOMER ↔ DRIVER |
+| PUT | `/api/admin/users/{id}/role` | Đổi CUSTOMER ↔ DRIVER. PYC-03: sang DRIVER → xoá PIN thanh toán (BR-17); rời DRIVER → bỏ gán khỏi các chuyến OPEN/CLOSED |
 | POST | `/api/admin/users/{id}/topup` | Nạp tiền hộ (xét VIP) |
 | PUT | `/api/admin/users/{id}/vip` | Nâng/hạ VIP thủ công (AC-12) |
 
@@ -171,6 +171,7 @@ Body lịch chạy: `{ routeId, vehicleId, operatorId, departureTime "HH:mm" (gi
 | GET | `/api/admin/bookings?page=&size=&q=&status=` | Danh sách đơn phân trang (mới nhất trước); `q` tìm theo mã đơn / khách / tuyến / nhà xe |
 | GET | `/api/admin/payments?page=&size=&q=&status=` | Danh sách giao dịch phân trang; `q` tìm theo mã giao dịch / mã đơn / cổng |
 | GET | `/api/admin/stats` | Thống kê tổng + doanh thu theo ngày (giờ VN) |
+| GET | `/api/admin/overview` | 4 thẻ tổng quan `{ operatorCount, tripCount, bookingCount, revenue }` (PYC-03; `revenue` = thanh toán SUCCESS trừ refunds COMPLETED) |
 | GET | `/api/admin/driver-trips` · `/api/admin/driver-manifest/{tripId}` | Alias cũ cho tài xế |
 
 ### Quy ước phân trang (PYC-01 §3.7)

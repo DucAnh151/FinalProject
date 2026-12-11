@@ -228,7 +228,7 @@ const props = defineProps({
   // Tab Chuyến xe vừa thêm/sửa/xoá chuyến → { key, source }; tải lại số chuyến + chi tiết nhà xe đang mở
   sync: { type: Object, default: () => ({ key: 0, source: '' }) },
 })
-const emit = defineEmits(['count', 'trips-changed'])
+const emit = defineEmits(['trips-changed'])
 
 const ui = useUiStore()
 const { formatPrice, formatDateTime } = useFormat()
@@ -262,7 +262,6 @@ const operatorMiniTabs = computed(() => [
 ])
 
 onMounted(loadOperators)
-watch(() => operators.value.length, n => emit('count', n), { immediate: true })
 watch(() => props.sync.key, () => { if (props.sync.source !== 'operators') refreshAfterTripChange() })
 
 async function loadOperators() {

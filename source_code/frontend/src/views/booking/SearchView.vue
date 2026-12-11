@@ -142,6 +142,7 @@ import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
 import { useBookingStore } from '@/store/modules/booking'
 import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
+import * as tripApi from '@/domains/pam/trip'
 
 const router = useRouter()
 const auth   = useAuthStore()
@@ -158,7 +159,7 @@ const selectedVehicleTypes = ref([])
 const selectedTimeSlots = ref([])
 const sortBy = ref('price-asc')
 
-onMounted(() => {
+onMounted(async () => {
   const bookStore = useBookingStore()
   if (!bookStore.searchResults) { router.push('/'); return }
 
@@ -166,6 +167,16 @@ onMounted(() => {
   searchForm.value = bookStore.searchForm
   provinces.value  = bookStore.provinces
   loading.value    = false
+
+  // Vào lại trang → tìm lại theo form đã lưu để không hiện ghế/chuyến cũ; lỗi thì giữ kết quả đang có
+  if (!bookStore.searchForm) return
+  try {
+    const res = await tripApi.searchTrips({ params: bookStore.searchForm })
+    bookStore.setSearch({ form: bookStore.searchForm, results: res.data })
+    allTrips.value = res.data.trips || []
+  } catch {
+    // giữ kết quả đã lưu
+  }
 })
 
 // Dynamic filter options based on search results

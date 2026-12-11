@@ -68,7 +68,7 @@
                 >
                   <td class="mono">{{ idx + 1 }}</td>
                   <td>
-                    <div style="font-weight:500">{{ p.passengerName }}</div>
+                    <div style="font-weight:500">{{ p.passengerName || ui.t.tickets.passengerUnknown }}</div>
                     <div class="mono" style="font-size:0.72rem;color:var(--muted)">{{ p.passengerPhone }}</div>
                   </td>
                   <td style="white-space:nowrap">

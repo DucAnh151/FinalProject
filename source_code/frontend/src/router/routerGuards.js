@@ -33,7 +33,7 @@ export function setupRouterGuards(router) {
       return { path: roleHome(auth) }
     }
 
-    // BR-13: role bị chặn khỏi luồng (ADMIN/DRIVER không đặt vé)
+    // BR-13 + D-11: role bị chặn khỏi luồng (ADMIN/DRIVER không đặt vé) → về trang chủ theo vai trò
     if (to.meta.disallowRoles?.includes(auth.user?.role)) {
       return { path: roleHome(auth) }
     }

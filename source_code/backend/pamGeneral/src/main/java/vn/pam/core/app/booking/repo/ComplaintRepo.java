@@ -22,6 +22,11 @@ public interface ComplaintRepo extends JpaRepository<Complaint, Long> {
     /** Mỗi booking chỉ một khiếu nại PENDING (BR-20). */
     boolean existsByBookingIdAndStatus(Long bookingId, String status);
 
+    /** Mã đơn (trong danh sách) đã có khiếu nại ở một trong các trạng thái — tính cờ canComplain, không N+1. */
+    @Query("select distinct c.bookingId from Complaint c where c.bookingId in :bookingIds and c.status in :statuses")
+    List<Long> findBookingIdsByStatuses(@Param("bookingIds") Collection<Long> bookingIds,
+                                        @Param("statuses") Collection<String> statuses);
+
     /** Xoá khiếu nại theo đơn — dùng khi admin xoá user (khoá ngoại complaints → bookings). */
     @Modifying
     @Query("delete from Complaint c where c.bookingId in :bookingIds")

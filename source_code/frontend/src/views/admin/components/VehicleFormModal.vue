@@ -1,32 +1,32 @@
 <template>
-  <BaseModal v-if="ready" title="Thêm Xe Mới" max-width="460px" @close="emit('close')">
+  <BaseModal v-if="ready" :title="ui.t.vehicleForm.title" max-width="460px" @close="emit('close')">
     <form @submit.prevent="submitVehicleForm" class="modal-form">
       <!-- Nhà xe -->
       <div class="form-row">
-        <label class="form-label">Nhà xe *</label>
+        <label class="form-label">{{ ui.t.vehicleForm.operator }}</label>
         <select v-model="vehicleForm.operatorId" class="form-select" required id="veh-form-operator">
-          <option value="">-- Chọn nhà xe --</option>
+          <option value="">{{ ui.t.vehicleForm.operatorPick }}</option>
           <option v-for="o in operators" :key="o.id" :value="o.id">{{ o.name }}</option>
         </select>
       </div>
       <!-- Loại xe -->
       <div class="form-row">
-        <label class="form-label">Loại xe *</label>
+        <label class="form-label">{{ ui.t.vehicleForm.type }}</label>
         <input
           v-model="vehicleForm.vehicleTypeName"
           type="text"
           class="form-input"
           required
-          placeholder="VD: Limousine 16, Giường nằm 40..."
+          :placeholder="ui.t.vehicleForm.typePh"
           id="veh-form-type"
         />
         <span style="font-size:0.75rem;color:var(--muted);margin-top:0.25rem">
-          Nhập tên loại xe mới hoặc tên đã có. Hệ thống tự tạo nếu chưa tồn tại.
+          {{ ui.t.vehicleForm.typeHint }}
         </span>
       </div>
 
       <div class="form-row">
-        <label class="form-label">Số ghế *</label>
+        <label class="form-label">{{ ui.t.vehicleForm.seats }}</label>
         <input
           v-model.number="vehicleForm.totalSeats"
           type="number"
@@ -34,31 +34,31 @@
           max="60"
           class="form-input"
           required
-          placeholder="VD: 16, 34, 40..."
+          :placeholder="ui.t.vehicleForm.seatsPh"
           id="veh-form-seats"
         />
         <span style="font-size:0.75rem;color:var(--muted);margin-top:0.25rem">
-          Số ghế sẽ được dùng để tạo sơ đồ chọn ghế cho khách hàng.
+          {{ ui.t.vehicleForm.seatsHint }}
         </span>
       </div>
       <!-- Biển số -->
       <div class="form-row">
-        <label class="form-label">Biển số xe *</label>
+        <label class="form-label">{{ ui.t.vehicleForm.plate }}</label>
         <input v-model="vehicleForm.licensePlate" type="text" class="form-input" required
-          placeholder="VD: 51B-123.45" id="veh-form-plate"
+          :placeholder="ui.t.vehicleForm.platePh" id="veh-form-plate"
           style="text-transform:uppercase"/>
       </div>
       <!-- Tên xe -->
       <div class="form-row">
-        <label class="form-label">Tên xe (tùy chọn)</label>
+        <label class="form-label">{{ ui.t.vehicleForm.name }}</label>
         <input v-model="vehicleForm.name" type="text" class="form-input"
-          placeholder="VD: Giường nằm VIP" id="veh-form-name"/>
+          :placeholder="ui.t.vehicleForm.namePh" id="veh-form-name"/>
       </div>
       <p v-if="vehFormError" class="form-error">{{ vehFormError }}</p>
       <div class="modal-actions">
-        <button type="button" class="btn-cancel" @click="emit('close')">Hủy</button>
+        <button type="button" class="btn-cancel" @click="emit('close')">{{ ui.t.vehicleForm.cancel }}</button>
         <button type="submit" class="btn-save" :disabled="savingVehicle" id="btn-save-vehicle">
-          {{ savingVehicle ? 'Đang lưu...' : 'Thêm xe' }}
+          {{ savingVehicle ? ui.t.vehicleForm.saving : ui.t.vehicleForm.save }}
         </button>
       </div>
     </form>
@@ -69,6 +69,7 @@
 import { ref, onMounted } from 'vue'
 import * as adminApi from '@/domains/pam/admin'
 import BaseModal from '@/components/BaseModal/BaseModal.vue'
+import { useUiStore } from '@/store/modules/ui'
 
 // Modal thêm xe — dùng ở tab Nhà xe và trong form Thêm/Sửa chuyến.
 // Mở modal sau khi tải xong danh sách loại xe (để so trùng tên loại xe khi lưu).
@@ -77,6 +78,7 @@ const props = defineProps({
   operatorId: { type: [Number, String], default: '' },
 })
 const emit = defineEmits(['close', 'saved'])
+const ui = useUiStore()
 
 const ready = ref(false)
 const savingVehicle = ref(false)
@@ -98,11 +100,11 @@ async function submitVehicleForm() {
   vehFormError.value = ''
   const f = vehicleForm.value
   if (!f.operatorId || !f.vehicleTypeName?.trim() || !f.licensePlate?.trim()) {
-    vehFormError.value = 'Vui lòng điền đầy đủ thông tin bắt buộc'
+    vehFormError.value = ui.t.vehicleForm.errRequired
     return
   }
   if (!f.totalSeats || f.totalSeats < 1 || f.totalSeats > 60) {
-    vehFormError.value = 'Số ghế phải từ 1 đến 60'
+    vehFormError.value = ui.t.vehicleForm.errSeats
     return
   }
   savingVehicle.value = true
@@ -144,7 +146,7 @@ async function submitVehicleForm() {
     emit('saved', res.data, Number(f.operatorId))
     emit('close')
   } catch (e) {
-    vehFormError.value = e.response?.data?.error || 'Lỗi khi thêm xe'
+    vehFormError.value = e.response?.data?.error || ui.t.vehicleForm.errFail
   } finally {
     savingVehicle.value = false
   }

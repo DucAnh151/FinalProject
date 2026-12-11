@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
+import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
 import vn.pam.config.security.AuthUser;
 import vn.pam.core.app.booking.entity.Booking;
@@ -11,6 +12,7 @@ import vn.pam.core.app.booking.entity.BookingSeat;
 import vn.pam.core.app.booking.model.BookingConfirmedSdo;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.booking.service.BookingConfirmService;
+import vn.pam.core.app.booking.service.BookingExpiryService;
 import vn.pam.core.app.driver.model.*;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.repo.PaymentRepo;
@@ -21,6 +23,7 @@ import vn.pam.core.app.trip.mapper.TripMapper;
 import vn.pam.core.app.trip.repo.TripRepo;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,11 +40,14 @@ public class DriverServiceImpl implements DriverService {
     private final BookingRepo bookingRepo;
     private final PaymentRepo paymentRepo;
     private final BookingConfirmService bookingConfirmService;
+    private final BookingExpiryService bookingExpiryService;
 
     @Override
     @Transactional(readOnly = true)
     public List<DriverTripSdo> trips(Long driverId) {
-        List<Trip> trips = tripRepo.findByAssignedDriverIdOrderByDepartureTimeAsc(driverId);
+        // D-12: chỉ chuyến khởi hành từ 30 ngày trước trở đi
+        Instant from = Instant.now().minus(BusinessRule.DRIVER_TRIPS_LOOKBACK_DAYS, ChronoUnit.DAYS);
+        List<Trip> trips = tripRepo.findByAssignedDriverIdAndDepartureTimeGreaterThanEqualOrderByDepartureTimeAsc(driverId, from);
         if (trips.isEmpty()) {
             return List.of();
         }
@@ -134,6 +140,8 @@ public class DriverServiceImpl implements DriverService {
             throw BusinessException.badRequest("Chưa tới giờ khởi hành, không thể hoàn thành chuyến");
         }
         trip.setStatus(AppStatus.Trip.COMPLETED);
+        // D-9: đơn tiền mặt chưa thu khi chuyến kết thúc → tự hủy + nhả ghế
+        bookingExpiryService.cancelUncollectedCashByTrip(tripId);
         return new TripStatusSdo(true, trip.getId(), trip.getStatus());
     }
 

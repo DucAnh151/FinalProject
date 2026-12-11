@@ -15,6 +15,7 @@ import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.repo.PaymentRepo;
+import vn.pam.core.app.payment.repo.RefundRepo;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -29,6 +30,7 @@ public class AdminReportServiceImpl implements AdminReportService {
 
     private final BookingRepo bookingRepo;
     private final PaymentRepo paymentRepo;
+    private final RefundRepo refundRepo;
     private final AdminMapper adminMapper;
 
     @Override
@@ -61,7 +63,9 @@ public class AdminReportServiceImpl implements AdminReportService {
         long totalBookings = byStatus.values().stream().mapToLong(Long::longValue).sum();
 
         var summary = new AdminStatsSdo.Summary(
-                paymentRepo.sumAmountByStatus(AppStatus.Payment.SUCCESS).longValue(),
+                // Doanh thu = thanh toán SUCCESS trừ các khoản đã hoàn (refunds COMPLETED) — PYC-02
+                paymentRepo.sumAmountByStatus(AppStatus.Payment.SUCCESS).longValue()
+                        - refundRepo.sumAmountByStatus(AppStatus.RefundStatus.COMPLETED).longValue(),
                 paymentRepo.countByStatus(AppStatus.Payment.SUCCESS),
                 totalBookings,
                 byStatus.getOrDefault(AppStatus.Booking.CONFIRMED, 0L),

@@ -2,7 +2,7 @@
 -- Pam Travel — DML 01: dữ liệu mẫu (seed) — MariaDB
 -- ⚠️ CẢNH BÁO: TRUNCATE toàn bộ 21 bảng (reset AUTO_INCREMENT) trước khi insert.
 --    Chỉ chạy trên DB dev/demo. KHÔNG chạy trên DB đang có dữ liệu thật.
--- Yêu cầu: đã chạy DDL/01 → 07.
+-- Yêu cầu: đã chạy DDL/01 → 08.
 -- Script chạy lại nhiều lần cho cùng kết quả (truncate rồi nạp lại).
 -- Mọi mốc thời gian ghi theo GIỜ UTC (cột DATETIME lưu UTC):
 --   '2026-06-20 01:00:00' UTC = 08:00 ngày 20/06 giờ VN.
@@ -77,7 +77,9 @@ INSERT INTO users (phone_number, email, full_name, password_hash, role, is_activ
                                                                                        ('0943560104', 'ckadmin@pamtravel.vn',   'Phạm Đức Anh',  '$2b$10$F2JFjLqs3AuWb8v9uOTJx.Aaxk2GxlXlir/8xIz0TOUvJ50P.XM4a', 'ADMIN', TRUE),
                                                                                        ('0912345678', 'driver1@travel.vn',   'Tài Văn Xế',  '$2b$10$BwZFmnRsbgKk/nh/LKQHH.yW/zuvFzT8RSDHsJvV1wHw3t7bY6gJS', 'DRIVER', TRUE),
                                                                                        ('0923456789', 'driver2@travel.vn',   'Lơ Thị Xe',   '$2b$10$BwZFmnRsbgKk/nh/LKQHH.yW/zuvFzT8RSDHsJvV1wHw3t7bY6gJS', 'DRIVER', TRUE),
-                                                                                       ('0956789012', 'khach1@gmail.com', 'Lê Thị Hường',   '$2b$10$VXsMDOkOgzhfU8rieok3OOHWTk/CUeSDxrWfpifwcLTmocfUvW1ja', 'CUSTOMER',    TRUE);
+                                                                                       ('0956789012', 'khach1@gmail.com', 'Lê Thị Hường',   '$2b$10$VXsMDOkOgzhfU8rieok3OOHWTk/CUeSDxrWfpifwcLTmocfUvW1ja', 'CUSTOMER',    TRUE,
+                                                                                       ('0967890123', 'khach2@gmail.com', 'Trần Minh Quân',  '$2b$10$VXsMDOkOgzhfU8rieok3OOHWTk/CUeSDxrWfpifwcLTmocfUvW1ja', 'CUSTOMER',    TRUE),
+                                                                                       ('0978901234', 'khach3@gmail.com', 'Nguyễn Thu Hà',   '$2b$10$VXsMDOkOgzhfU8rieok3OOHWTk/CUeSDxrWfpifwcLTmocfUvW1ja', 'CUSTOMER',    TRUE);
 
 INSERT INTO vehicles (operator_id, vehicle_type_id, license_plate, name) VALUES
                                                                              (1, 1, '51B-11111', 'Limousine PT-01'),
@@ -193,33 +195,36 @@ INSERT INTO trips (route_id, vehicle_id, operator_id, departure_time, arrival_ti
 (5,5,5,'2026-06-25 06:00:00','2026-06-25 09:00:00',NULL,'OPEN');
 
 
+-- PYC-02: booking thuộc user CUSTOMER (BR-13: ADMIN không đặt vé; DRIVER không phải khách), ghế thuộc xe của chuyến,
+-- điểm đón/trả thuộc tuyến của chuyến, tiền khớp giá (giá tuyến 1 = 350.000/ghế; VIP × 0,8 — BR-08).
+-- Người dùng: 5 = khach1, 6 = khach2, 7 = khach3 (VIP). Chuyến 1–4 thuộc tuyến 1 (xe 1, ghế id 1–16).
 INSERT INTO bookings (user_id, trip_id, pickup_stop_id, dropoff_stop_id, total_amount, status, expires_at) VALUES
-                                                                                                               (1, 1, 1,  3,  350000, 'CONFIRMED', NULL),
-                                                                                                               (2, 1, 2,  4,  350000, 'CONFIRMED', NULL),
-                                                                                                               (3, 2, 1,  3,  320000, 'PENDING',   UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE),
-                                                                                                               (4, 3, 5,  7,  180000, 'CANCELLED', NULL),
-                                                                                                               (1, 4, 9, 11,  480000, 'CONFIRMED', NULL);
+                                                                                                               (5, 1, 1, 3, 350000, 'CONFIRMED', NULL),
+                                                                                                               (6, 1, 2, 4, 350000, 'CONFIRMED', NULL),
+                                                                                                               (7, 2, 1, 3, 280000, 'PENDING',   UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE),
+                                                                                                               (6, 3, 1, 3, 350000, 'CANCELLED', NULL),
+                                                                                                               (5, 4, 1, 3, 350000, 'CONFIRMED', NULL);
 
 INSERT INTO booking_seats (booking_id, seat_id, passenger_name, passenger_phone) VALUES
-                                                                                     (1, 1,  'Nguyễn Văn An',  '0901234567'),
-                                                                                     (2, 2,  'Trần Thị Bình',  '0912345678'),
-                                                                                     (3, 17, 'Lê Văn Cường',   '0923456789'),
-                                                                                     (4, 33, 'Phạm Thị Dung',  '0934567890'),
-                                                                                     (5, 49, 'Nguyễn Văn An',  '0901234567');
+                                                                                     (1, 1, 'Nguyễn Văn An',  '0901234567'),
+                                                                                     (2, 2, 'Trần Thị Bình',  '0912345678'),
+                                                                                     (3, 3, 'Lê Văn Cường',   '0923456789'),
+                                                                                     (4, 5, 'Phạm Thị Dung',  '0934567890'),
+                                                                                     (5, 7, 'Nguyễn Văn An',  '0901234567');
 
 INSERT INTO trip_seat_status (trip_id, seat_id, status, locked_until, locked_by_user_id) VALUES
-                                                                                             (1, 1,  'CONFIRMED', NULL, NULL),
-                                                                                             (1, 2,  'CONFIRMED', NULL, NULL),
-                                                                                             (2, 17, 'LOCKED',    UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE, 3),
-                                                                                             (3, 33, 'AVAILABLE', NULL, NULL),
-                                                                                             (4, 49, 'CONFIRMED', NULL, NULL);
+                                                                                             (1, 1, 'CONFIRMED', NULL, NULL),
+                                                                                             (1, 2, 'CONFIRMED', NULL, NULL),
+                                                                                             (2, 3, 'LOCKED',    UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE, 7),
+                                                                                             (3, 5, 'AVAILABLE', NULL, NULL),
+                                                                                             (4, 7, 'CONFIRMED', NULL, NULL);
 
 INSERT INTO payments (booking_id, gateway, gateway_txn_id, amount, status, paid_at) VALUES
                                                                                         (1, 'VNPAY', 'VNPAY-001', 350000, 'SUCCESS', '2026-06-10 03:00:00'),
                                                                                         (2, 'MOMO',  'MOMO-002',  350000, 'SUCCESS', '2026-06-10 04:00:00'),
-                                                                                        (3, 'VNPAY', 'VNPAY-003', 320000, 'PENDING', NULL),
-                                                                                        (4, 'CARD',  'CARD-004',  180000, 'SUCCESS', '2026-06-10 00:30:00'),
-                                                                                        (5, 'MOMO',  'MOMO-005',  480000, 'SUCCESS', '2026-06-10 05:00:00');
+                                                                                        (3, 'VNPAY', 'VNPAY-003', 280000, 'PENDING', NULL),
+                                                                                        (4, 'CARD',  'CARD-004',  350000, 'SUCCESS', '2026-06-10 00:30:00'),
+                                                                                        (5, 'MOMO',  'MOMO-005',  350000, 'SUCCESS', '2026-06-10 05:00:00');
 
 INSERT INTO tickets (booking_id, booking_seat_id, qr_code, status) VALUES
                                                                        (1, 1, 'PAM-1-1-001', 'ISSUED'),
@@ -227,26 +232,31 @@ INSERT INTO tickets (booking_id, booking_seat_id, qr_code, status) VALUES
                                                                        (4, 4, 'PAM-4-4-004', 'CANCELLED'),
                                                                        (5, 5, 'PAM-5-5-005', 'ISSUED');
 
--- BR-04: chỉ đơn đã thanh toán rồi hủy mới có hoàn tiền, hoàn 90% (180.000 → 162.000)
-INSERT INTO refunds (booking_id, payment_id, amount, refund_rate, status, requested_at) VALUES
-                                                                                            (4, 4, 162000, 0.90, 'COMPLETED',  '2026-06-10 01:00:00');
+-- BR-04: chỉ đơn đã thanh toán rồi hủy mới có hoàn tiền, hoàn 90% (350.000 → 315.000)
+INSERT INTO refunds (booking_id, payment_id, amount, refund_rate, status, requested_at, processed_at) VALUES
+                                                                                            (4, 4, 315000, 0.90, 'COMPLETED', '2026-06-10 01:00:00', '2026-06-10 01:00:00');
 
--- Tiền hoàn đã vào ví user 4 (BR-04, BR-09)
+-- Tiền hoàn đã vào ví user 6 (BR-04, BR-09)
 INSERT INTO wallet_transactions (user_id, type, amount, balance_after, description, booking_id, created_at) VALUES
-    (4, 'REFUND', 162000, 162000, 'Hoàn 90% vé hủy đơn #4', 4, '2026-06-10 01:00:00');
-UPDATE users SET wallet_balance = 162000 WHERE id = 4;
+    (6, 'REFUND', 315000, 315000, 'Hoàn 90% vé hủy đơn #4', 4, '2026-06-10 01:00:00');
+UPDATE users SET wallet_balance = 315000 WHERE id = 6;
+-- Số vé CONFIRMED (BR-07): khach1 có đơn 1 + 5, khach2 có đơn 2 (đơn 4 đã hủy → đã trừ lại); khach3 là VIP mẫu (BR-08)
+UPDATE users SET total_tickets = 2 WHERE id = 5;
+UPDATE users SET total_tickets = 1 WHERE id = 6;
+UPDATE users SET loyalty_tier = 'VIP_CUSTOMER' WHERE id = 7;
 
+-- Nội dung đánh giá giữ nguyên theo yêu cầu của user; chỉ gắn vào booking CONFIRMED của đúng người đánh giá
 INSERT INTO reviews (trip_id, user_id, booking_id, rating, comment) VALUES
-                                                                        (1, 1, 1, 5, 'Xe sạch, đúng giờ, tài xế thân thiện.'),
-                                                                        (1, 2, 2, 4, 'Chuyến đi tốt, ghế hơi cứng.'),
-                                                                        (4, 1, 5, 5, 'Tuyệt vời, admin xinh gái vcl.');
+                                                                        (1, 5, 1, 5, 'Xe sạch, đúng giờ, tài xế thân thiện.'),
+                                                                        (1, 6, 2, 4, 'Chuyến đi tốt, ghế hơi cứng.'),
+                                                                        (4, 5, 5, 5, 'Tuyệt vời, admin xinh gái vcl.');
 
 INSERT INTO notifications (user_id, type, content, is_read) VALUES
-                                                                (1, 'BOOKING_CONFIRMED', 'Vé của bạn đã xác nhận. Chuyến HN→ĐN ngày 15/06.', FALSE),
-                                                                (2, 'BOOKING_CONFIRMED', 'Vé của bạn đã xác nhận. Chuyến HN→ĐN ngày 15/06.', FALSE),
-                                                                (3, 'TRIP_REMINDER',     'Chuyến xe của bạn khởi hành sau 2 tiếng.',           FALSE),
-                                                                (4, 'REFUND_PROCESSED',  'Đã hoàn 162.000đ (90% giá vé) vào ví.',            TRUE),
-                                                                (1, 'TRIP_REMINDER',     'Nhắc nhở: Chuyến HN→HCM ngày 16/06.',               FALSE);
+                                                                (5, 'BOOKING_CONFIRMED', 'Vé của bạn đã xác nhận. Chuyến HN→ĐN ngày 15/06.', FALSE),
+                                                                (6, 'BOOKING_CONFIRMED', 'Vé của bạn đã xác nhận. Chuyến HN→ĐN ngày 15/06.', FALSE),
+                                                                (7, 'TRIP_REMINDER',     'Chuyến xe của bạn khởi hành sau 2 tiếng.',           FALSE),
+                                                                (6, 'REFUND_PROCESSED',  'Đã hoàn 315.000đ (90% giá vé) vào ví.',            TRUE),
+                                                                (5, 'TRIP_REMINDER',     'Nhắc nhở: Chuyến HN→ĐN ngày 16/06.',               FALSE);
 
 -- ============================================================
 -- 5. LANDING / SUPPORT DATA
@@ -291,16 +301,5 @@ LEFT JOIN (
 SET o.rating = a.avg_rating,
     o.review_count = COALESCE(a.cnt, 0)
 WHERE o.id > 0;
-
--- Giu logic don dep tu script cu, nhung dat truoc COMMIT de dam bao seed sach.
-DELETE FROM tickets
-WHERE booking_seat_id IN (
-    SELECT id
-    FROM booking_seats
-    WHERE passenger_name = '' OR passenger_name IS NULL
-);
-
-DELETE FROM booking_seats
-WHERE passenger_name = '' OR passenger_name IS NULL;
 
 COMMIT;

@@ -10,7 +10,7 @@ Backend chạy với `ddl-auto: none`: nó **không** tự tạo hay sửa bản
 
 | Thư mục | Nội dung | Chạy lại được? |
 |---|---|---|
-| `DDL/` | `01_create_tables.sql` (21 bảng) · `02_create_indexes.sql` · `03_foreign_keys.sql` · `04_…_cot-anh-mediumtext.sql` · `05_…_pyc01-bao-mat.sql` · `06_…_pyc01-gd2.sql` · `07_…_pyc01-gd3.sql` | Có (`IF NOT EXISTS`) |
+| `DDL/` | `01_create_tables.sql` (21 bảng) · `02_create_indexes.sql` · `03_foreign_keys.sql` · `04_…_cot-anh-mediumtext.sql` · `05_…_pyc01-bao-mat.sql` · `06_…_pyc01-gd2.sql` · `07_…_pyc01-gd3.sql` · `08_…_pyc02-va-loi.sql` | Có (`IF NOT EXISTS`) |
 | `DML/` | `01_seed_data.sql`: dữ liệu demo | Có, nhưng **TRUNCATE toàn bộ 21 bảng** trước khi nạp |
 | `DML/` | `02_chuyen_du_lieu_tu_postgres.ps1`: sinh file nạp **dữ liệu cũ** từ DB PostgreSQL | Có (chỉ đọc PostgreSQL, sinh file mới) |
 | `views/` | `v_trip_seat_summary`, `v_booking_detail`, `v_revenue_by_day`, `v_operator_rating` | Có (`CREATE OR REPLACE`) |
@@ -79,6 +79,7 @@ mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/04_202
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/05_2026-12-10_pyc01-bao-mat.sql"
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/06_2026-12-10_pyc01-gd2.sql"
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/07_2026-12-10_pyc01-gd3.sql"
+mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/08_2026-12-11_pyc02-va-loi.sql"
 ```
 
 `DDL/04` nới các cột ảnh lên `MEDIUMTEXT`. Nếu bảng tạo bằng `DDL/01` bản mới thì file này không đổi gì, nhưng chạy lại vẫn an toàn.
@@ -86,6 +87,8 @@ mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DDL/07_202
 `DDL/06` (PYC-01 giai đoạn 2) thêm bảng `trip_schedules` (lịch chạy cố định), cột `trips.schedule_id`, `notifications.title/sender_id`, `operators.review_count`, đổi `operators.rating` thành cho phép NULL và tính lại điểm đánh giá từ bảng `reviews`. Chạy **trước** khi khởi động backend bản mới.
 
 `DDL/07` (PYC-01 giai đoạn 3) thêm bảng `complaints` (khiếu nại hoàn tiền, BR-20), bảng `policies` kèm 3 mục Quy định mặc định (`INSERT IGNORE`, không ghi đè khi admin đã sửa) và cho phép `refunds.payment_id` NULL. Chạy **trước** khi khởi động backend bản mới.
+
+`DDL/08` (PYC-02) cho phép `booking_seats.passenger_name/passenger_phone` NULL (đơn lưu ghế ngay khi tạo, khai hành khách sau), thêm UNIQUE `booking_seats(booking_id, seat_id)` và `tickets(booking_seat_id)`, 5 index cho job/danh sách và CHECK cơ bản (số dư ví, tiền ≥ 0, sao 1..5). **Đầu file có các câu SELECT kiểm dữ liệu trùng/vi phạm — chạy kiểm trước** (mong đợi 0 dòng), nếu không UNIQUE/CHECK sẽ báo lỗi. Chạy **trước** khi khởi động backend bản mới.
 
 Nếu DB đã có bảng sẵn, các lệnh trên bỏ qua phần đã tồn tại. Chúng **không** sửa được cột đã có nhưng sai kiểu.
 
@@ -127,7 +130,7 @@ mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DML/pam_tr
 mariadb -u root --default-character-set=utf8mb4 pam_travel -e "source DML/01_seed_data.sql"
 ```
 
-Seed tạo 5 nhà xe, 5 tuyến, các chuyến xe, booking mẫu, banner, FAQ và 5 tài khoản:
+Seed tạo 5 nhà xe, 5 tuyến, các chuyến xe, booking mẫu (thuộc khách hàng, ghế/điểm đón-trả/tiền khớp chuyến — PYC-02), banner, FAQ và 7 tài khoản (3 khách dùng chung mật khẩu của khach1):
 
 | Vai trò | SĐT | Email |
 |---|---|---|
@@ -136,6 +139,8 @@ Seed tạo 5 nhà xe, 5 tuyến, các chuyến xe, booking mẫu, banner, FAQ v�
 | DRIVER | 0912345678 | driver1@travel.vn |
 | DRIVER | 0923456789 | driver2@travel.vn |
 | CUSTOMER | 0956789012 | khach1@gmail.com |
+| CUSTOMER | 0967890123 | khach2@gmail.com |
+| CUSTOMER (VIP) | 0978901234 | khach3@gmail.com |
 
 Mật khẩu được lưu dạng bcrypt hash nên không ghi ra đây. Nếu bạn không nhớ mật khẩu, có hai cách:
 

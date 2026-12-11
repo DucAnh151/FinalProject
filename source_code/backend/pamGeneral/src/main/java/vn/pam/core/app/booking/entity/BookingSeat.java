@@ -25,6 +25,11 @@ public class BookingSeat {
 
     private String passengerPhone;
 
+    /** Đã khai đủ tên + SĐT hành khách (lúc tạo đơn để trống, khai ở bước hành khách). */
+    public boolean hasPassenger() {
+        return passengerName != null && !passengerName.isBlank() && passengerPhone != null && !passengerPhone.isBlank();
+    }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id", insertable = false, updatable = false)
     private Booking booking;

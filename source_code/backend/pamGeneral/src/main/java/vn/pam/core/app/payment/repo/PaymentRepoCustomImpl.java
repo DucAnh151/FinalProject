@@ -10,15 +10,24 @@ import java.util.List;
 
 public class PaymentRepoCustomImpl implements PaymentRepoCustom {
 
-    // paid_at lưu UTC; "ngày" tính theo giờ VN bằng offset +07:00 (VN không có giờ mùa hè,
-    // không cần nạp bảng múi giờ mysql.time_zone_* của MariaDB)
+    // paid_at / processed_at lưu UTC; "ngày" tính theo giờ VN bằng offset +07:00 (VN không có giờ mùa hè,
+    // không cần nạp bảng múi giờ mysql.time_zone_* của MariaDB).
+    // Doanh thu ngày = thanh toán SUCCESS (+) và khoản hoàn COMPLETED (−, tính theo ngày xử lý hoàn); cnt chỉ đếm thanh toán.
     private static final String SQL = """
-            SELECT DATE_FORMAT(CONVERT_TZ(paid_at, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
-                   SUM(amount)                                                     AS revenue,
-                   COUNT(*)                                                        AS cnt
-              FROM payments
-             WHERE status = :status
-               AND paid_at >= :since
+            SELECT day, SUM(revenue) AS revenue, SUM(cnt) AS cnt
+              FROM (
+                    SELECT DATE_FORMAT(CONVERT_TZ(paid_at, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
+                           amount AS revenue, 1 AS cnt
+                      FROM payments
+                     WHERE status = :status
+                       AND paid_at >= :since
+                    UNION ALL
+                    SELECT DATE_FORMAT(CONVERT_TZ(processed_at, '+00:00', '+07:00'), '%Y-%m-%d') AS day,
+                           -amount AS revenue, 0 AS cnt
+                      FROM refunds
+                     WHERE status = :refundStatus
+                       AND processed_at >= :since
+                   ) t
              GROUP BY day
              ORDER BY day ASC
             """;
@@ -31,6 +40,7 @@ public class PaymentRepoCustomImpl implements PaymentRepoCustom {
     public List<RevenueByDaySdo> revenueByDaySince(Instant since) {
         List<Object[]> rows = em.createNativeQuery(SQL)
                 .setParameter("status", AppStatus.Payment.SUCCESS)
+                .setParameter("refundStatus", AppStatus.RefundStatus.COMPLETED)
                 .setParameter("since", since)
                 .getResultList();
         return rows.stream()

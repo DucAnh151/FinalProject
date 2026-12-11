@@ -100,7 +100,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useBookingStore } from '@/store/modules/booking'
 import { useUiStore } from '@/store/modules/ui'
-import { MAX_SEATS_PER_BOOKING } from '@/constants/businessRules'
+import { MAX_SEATS_PER_BOOKING, VIP_PRICE_FACTOR } from '@/constants/businessRules'
 import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
 import * as bookingApi from '@/domains/pam/booking'
 import * as tripApi from '@/domains/pam/trip'
@@ -130,20 +130,37 @@ const floors = computed(() => {
   return Array.from({ length: layout.floors }, (_, i) => i + 1)
 })
 
+// BR-08: ước tính có giảm VIP — số tiền thật do backend trả về sau khi tạo đơn
 const totalPrice = computed(() => {
-  return selectedSeats.value.length * (trip.value?.price || 0)
+  const base = selectedSeats.value.length * (trip.value?.price || 0)
+  return auth.user?.loyaltyTier === 'VIP_CUSTOMER' ? Math.round(base * VIP_PRICE_FACTOR) : base
 })
+
+let unmounted = false
+
+function stopPolling() {
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null }
+}
+
+function onVisibilityChange() {
+  if (!document.hidden) loadSeatMap()
+}
 
 onMounted(async () => {
   trip.value = bookStore.selectedTrip
   await Promise.all([loadSeatMap(), loadStops()])
+  // Đã rời trang trong lúc chờ API → không tạo interval mồ côi
+  if (unmounted) return
 
-  // Polling mỗi 5 giây
-  pollInterval = setInterval(loadSeatMap, 5000)
+  // Polling mỗi 5 giây, bỏ qua khi tab bị ẩn
+  pollInterval = setInterval(() => { if (!document.hidden) loadSeatMap() }, 5000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onUnmounted(() => {
-  if (pollInterval) clearInterval(pollInterval)
+  unmounted = true
+  stopPolling()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 async function loadStops() {
@@ -249,7 +266,7 @@ async function doBooking() {
       expiresAt: res.data.expiresAt,
       seats:     selectedSeats.value,
       trip:      trip.value,
-      totalPrice: selectedSeats.value.length * (trip.value?.price || 0),
+      totalPrice: res.data.totalAmount ?? totalPrice.value,  // ưu tiên số tiền backend đã tính
     })
 
     router.push('/booking')

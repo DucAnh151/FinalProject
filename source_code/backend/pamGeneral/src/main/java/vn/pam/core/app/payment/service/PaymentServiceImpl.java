@@ -1,13 +1,13 @@
 package vn.pam.core.app.payment.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.pam.common.constant.AppStatus;
 import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
-import vn.pam.common.util.MoneyUtil;
 import vn.pam.core.app.booking.entity.Booking;
 import vn.pam.core.app.booking.entity.BookingSeat;
 import vn.pam.core.app.booking.model.BookingConfirmedSdo;
@@ -18,13 +18,15 @@ import vn.pam.core.app.notification.service.OtpService;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.model.*;
 import vn.pam.core.app.payment.repo.PaymentRepo;
+import vn.pam.core.app.trip.entity.Trip;
+import vn.pam.core.app.trip.entity.TripSeatStatus;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.entity.User;
 import vn.pam.core.app.user.service.UserLookup;
-import vn.pam.core.app.wallet.model.WalletBalanceSdo;
 import vn.pam.core.app.wallet.service.WalletService;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static vn.pam.common.util.TextUtil.isBlank;
@@ -37,6 +39,7 @@ public class PaymentServiceImpl implements PaymentService {
     private static final String BOOKING_EXPIRED = "Đơn đặt vé đã hết hạn";
     private static final String PASSENGERS_MISSING = "Vui lòng nhập thông tin hành khách trước khi thanh toán";
     private static final String OTP_MISMATCH = "OTP không khớp với giao dịch";
+    private static final String SEATS_NOT_HELD = "Ghế đã hết thời gian giữ hoặc không còn thuộc đơn này";
 
     private final BookingRepo bookingRepo;
     private final PaymentRepo paymentRepo;
@@ -47,6 +50,10 @@ public class PaymentServiceImpl implements PaymentService {
     private final UserLookup userLookup;
     private final PasswordEncoder passwordEncoder;
 
+    /** D-5: bật/tắt 3 cổng giả lập (VNPAY/MOMO/CARD); production phải false. */
+    @Value("${pam.payment.simulated-enabled:false}")
+    private boolean simulatedEnabled;
+
     @Override
     @Transactional
     public PaymentInitiateSdo initiate(Long userId, PaymentInitiateSdi sdi) {
@@ -54,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw BusinessException.badRequest("Thiếu thông tin thanh toán");
         }
         String gateway = sdi.gateway().trim().toUpperCase();
+        assertGatewayAllowed(gateway);
         Booking booking = bookingRepo.findByIdForUpdate(sdi.bookingId())
                 .orElseThrow(() -> BusinessException.notFound(BOOKING_NOT_FOUND));
         if (!booking.getUserId().equals(userId)) {
@@ -88,6 +96,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (!AppStatus.Payment.PENDING.equals(payment.getStatus())) {
             throw BusinessException.badRequest("Giao dịch thanh toán không còn hợp lệ");
         }
+        assertGatewayAllowed(payment.getGateway());
         if (otp.data().path("bookingId").asLong(-1) != payment.getBookingId()) {
             throw BusinessException.badRequest(OTP_MISMATCH);
         }
@@ -127,34 +136,49 @@ public class PaymentServiceImpl implements PaymentService {
         user.setPaymentPin(passwordEncoder.encode(pin));
     }
 
-    @Override
-    @Transactional
-    public WalletBalanceSdo recharge(Long userId, RechargeSdi sdi) {
-        if (sdi.amount() == null || sdi.amount() <= 0) {
-            throw BusinessException.badRequest("Thiếu thông tin nạp tiền");
-        }
-        User user = userLookup.require(userId);
-        if (user.getPaymentPin() != null) {
-            if (isBlank(sdi.pin())) {
-                throw BusinessException.badRequest("Vui lòng nhập mã PIN thanh toán");
-            }
-            walletService.verifyPin(user, sdi.pin(), "Mã PIN thanh toán không đúng");
-        }
-        User updated = walletService.topup(userId, sdi.amount(), "Nạp tiền vào ví giả lập");
-        return new WalletBalanceSdo(true, updated.balance(), null,
-                "Đã nạp thành công " + MoneyUtil.format(sdi.amount()) + "đ vào ví!");
-    }
-
-    /** Đơn còn chờ thanh toán, chưa hết hạn giữ ghế và đã khai báo hành khách. */
-    private static void assertPayable(Booking booking) {
+    /**
+     * Đơn còn chờ thanh toán, chưa hết hạn giữ ghế, khai đủ hành khách, chuyến còn bán (OPEN/CLOSED, chưa khởi hành)
+     * và ghế vẫn đang được chính user giữ (PYC-02 mục 1, 2).
+     */
+    private void assertPayable(Booking booking) {
         if (!AppStatus.Booking.PENDING.equals(booking.getStatus())) {
             throw BusinessException.badRequest("Đơn đặt vé không hợp lệ");
         }
-        if (booking.getExpiresAt() == null || Instant.now().isAfter(booking.getExpiresAt())) {
+        Instant now = Instant.now();
+        if (booking.getExpiresAt() == null || now.isAfter(booking.getExpiresAt())) {
             throw BusinessException.badRequest(BOOKING_EXPIRED);
         }
-        if (booking.getBookingSeats().isEmpty()) {
+        List<BookingSeat> seats = booking.getBookingSeats();
+        if (seats.isEmpty() || !seats.stream().allMatch(BookingSeat::hasPassenger)) {
             throw BusinessException.badRequest(PASSENGERS_MISSING);
+        }
+        Trip trip = booking.getTrip();
+        boolean sellable = AppStatus.Trip.OPEN.equals(trip.getStatus()) || AppStatus.Trip.CLOSED.equals(trip.getStatus());
+        if (!sellable || !trip.getDepartureTime().isAfter(now)) {
+            throw BusinessException.badRequest("Chuyến xe không còn nhận thanh toán (đã khởi hành, đóng hoặc bị hủy)");
+        }
+        assertSeatsStillHeld(booking, seats);
+    }
+
+    /** Ghế của đơn phải còn LOCKED bởi đúng user — tránh thanh toán cho ghế đã bị người khác giữ lại. */
+    private void assertSeatsStillHeld(Booking booking, List<BookingSeat> seats) {
+        List<Long> seatIds = seats.stream().map(BookingSeat::getSeatId).toList();
+        List<TripSeatStatus> statuses = tripSeatStatusRepo.findByTripIdAndSeatIdIn(booking.getTripId(), seatIds);
+        boolean allHeld = statuses.size() == seatIds.size()
+                && statuses.stream().allMatch(s -> AppStatus.Seat.LOCKED.equals(s.getStatus())
+                && booking.getUserId().equals(s.getLockedByUserId()));
+        if (!allHeld) {
+            throw BusinessException.badRequest(SEATS_NOT_HELD);
+        }
+    }
+
+    /** D-5: chỉ nhận cổng trong whitelist; cổng giả lập chỉ dùng khi bật cờ cấu hình. */
+    private void assertGatewayAllowed(String gateway) {
+        if (!AppStatus.Gateway.ALLOWED.contains(gateway)) {
+            throw BusinessException.badRequest("Phương thức thanh toán không hợp lệ");
+        }
+        if (AppStatus.Gateway.SIMULATED.contains(gateway) && !simulatedEnabled) {
+            throw BusinessException.badRequest("Cổng thanh toán " + gateway + " hiện chưa được hỗ trợ");
         }
     }
 

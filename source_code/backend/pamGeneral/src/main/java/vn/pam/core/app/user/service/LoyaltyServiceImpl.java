@@ -20,6 +20,12 @@ public class LoyaltyServiceImpl implements LoyaltyService {
     }
 
     @Override
+    public void removeTickets(User user, int tickets) {
+        // D-8: không hạ hạng VIP khi trừ vé, chỉ giữ số đếm đúng và không âm
+        user.setTotalTickets(Math.max(0, user.ticketCount() - tickets));
+    }
+
+    @Override
     public void evaluateByTickets(User user) {
         // BR-07 (PYC-01): ≥ 100 vé CONFIRMED; số chuyến không còn là điều kiện
         if (user.ticketCount() >= BusinessRule.VIP_TICKET_THRESHOLD) {

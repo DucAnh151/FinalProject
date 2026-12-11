@@ -107,6 +107,11 @@ public class DriverServiceImpl implements DriverService {
         if (!driverId.equals(booking.getTrip().getAssignedDriverId())) {
             throw BusinessException.forbidden(NOT_ASSIGNED);
         }
+        // Tài xế thu tiền lúc lên xe nên không đòi "chưa khởi hành", chỉ chặn chuyến đã kết thúc/hủy
+        String tripStatus = booking.getTrip().getStatus();
+        if (!AppStatus.Trip.OPEN.equals(tripStatus) && !AppStatus.Trip.CLOSED.equals(tripStatus)) {
+            throw BusinessException.badRequest("Chuyến xe đã kết thúc hoặc bị hủy, không thể xác nhận tiền mặt");
+        }
 
         payment.setStatus(AppStatus.Payment.SUCCESS);
         payment.setPaidAt(Instant.now());
@@ -123,6 +128,10 @@ public class DriverServiceImpl implements DriverService {
         }
         if (!AppStatus.Trip.OPEN.equals(trip.getStatus()) && !AppStatus.Trip.CLOSED.equals(trip.getStatus())) {
             throw BusinessException.badRequest("Chuyến không ở trạng thái có thể hoàn thành");
+        }
+        // Chỉ hoàn thành chuyến khi đã tới giờ khởi hành
+        if (Instant.now().isBefore(trip.getDepartureTime())) {
+            throw BusinessException.badRequest("Chưa tới giờ khởi hành, không thể hoàn thành chuyến");
         }
         trip.setStatus(AppStatus.Trip.COMPLETED);
         return new TripStatusSdo(true, trip.getId(), trip.getStatus());

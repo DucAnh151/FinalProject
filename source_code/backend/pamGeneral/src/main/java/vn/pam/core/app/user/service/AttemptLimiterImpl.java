@@ -34,6 +34,11 @@ public class AttemptLimiterImpl implements AttemptLimiter {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BusinessException recordFailure(Long userId, Kind kind, HttpStatus wrongStatus, String wrongMessage) {
         User user = userLookup.requireForUpdate(userId);
+        // Dòng user đã khoá + đọc lại: request song song đã khoá tài khoản trước đó thì không đếm thêm
+        Instant lockedUntil = lockedUntil(user, kind);
+        if (lockedUntil != null && Instant.now().isBefore(lockedUntil)) {
+            return lockedError(kind, lockedUntil);
+        }
         int failed = failedCount(user, kind) + 1;
         if (failed >= BusinessRule.MAX_FAILED_ATTEMPTS) {
             Instant until = Instant.now().plus(BusinessRule.LOCK_MINUTES, ChronoUnit.MINUTES);

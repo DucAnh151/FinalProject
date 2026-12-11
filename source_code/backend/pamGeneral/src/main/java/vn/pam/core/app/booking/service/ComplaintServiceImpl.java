@@ -25,6 +25,8 @@ import vn.pam.core.app.notification.service.NotificationService;
 import vn.pam.core.app.payment.entity.Payment;
 import vn.pam.core.app.payment.entity.Refund;
 import vn.pam.core.app.payment.repo.RefundRepo;
+import vn.pam.core.app.user.entity.User;
+import vn.pam.core.app.user.service.LoyaltyService;
 import vn.pam.core.app.wallet.service.WalletService;
 
 import java.math.BigDecimal;
@@ -51,6 +53,7 @@ public class ComplaintServiceImpl implements ComplaintService {
     private final RefundRepo refundRepo;
     private final BookingReleaser bookingReleaser;
     private final WalletService walletService;
+    private final LoyaltyService loyaltyService;
     private final NotificationService notificationService;
     private final ComplaintMapper complaintMapper;
 
@@ -181,9 +184,13 @@ public class ComplaintServiceImpl implements ComplaintService {
         }
         long amount = sdi.refundAmount();
 
-        walletService.credit(c.getUserId(), amount, AppStatus.WalletTxn.REFUND,
+        User customer = walletService.credit(c.getUserId(), amount, AppStatus.WalletTxn.REFUND,
                 "Hoàn tiền theo khiếu nại #" + c.getId() + " (đơn #" + booking.getId() + ")", booking.getId());
         recordRefund(booking, amount);
+        // D-8 (BR-07): đơn CONFIRMED đã được cộng vé → trừ lại; đơn PENDING chưa cộng nên không trừ
+        if (AppStatus.Booking.CONFIRMED.equals(booking.getStatus())) {
+            loyaltyService.removeTickets(customer, booking.getBookingSeats().size());
+        }
         // Đơn còn hiệu lực (PENDING/CONFIRMED — đã kiểm ở refundCap) → hủy + nhả ghế, dùng lại logic hủy sẵn có
         bookingReleaser.release(booking);
 

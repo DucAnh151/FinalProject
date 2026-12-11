@@ -87,6 +87,21 @@ Dev qua `http`: đặt `COOKIE_SECURE=false` trong `.env` nếu cookie không đ
 
 Kiểm tra thêm: trang **Quy định** `/quy-dinh` hiển thị 3 mục không cần đăng nhập, admin sửa nội dung ở tab Quy định → tải lại thấy nội dung mới, ký tự `<script>` hiện nguyên văn (không render HTML).
 
+## 4b. Nghiệm thu PYC-02 (sau khi chạy DDL 08)
+
+| Mã | Chủ đề | Thao tác | Mong đợi |
+|---|---|---|---|
+| NT-17 | Ghế & đơn (L-16) | Khách tạo đơn 2 ghế rồi `PUT /bookings/{id}/passengers` với 1 ghế, ghế trùng, ghế lạ | 400; chỉ tập ghế đúng bằng của đơn mới được lưu. Xem DB: `booking_seats` có đủ 2 dòng ngay sau khi tạo đơn |
+| NT-18 | Nhả ghế | Đặt ghế → đợi hết 5 phút (hoặc huỷ) trong khi tài khoản khác đặt lại ghế đó | Ghế của người đặt sau không bị nhả |
+| NT-19 | Cổng thanh toán (L-17) | `POST /payments/initiate` với `gateway=ABC`; với `VNPAY` khi `PAYMENT_SIMULATED_ENABLED=false`; `POST /payments/recharge` | 400 / 400 / 404-405 (endpoint đã bỏ) |
+| NT-20 | Thanh toán (L-20) | Thanh toán khi chưa khai đủ hành khách; sau khi ghế bị nhả; chuyến đã đóng/hủy | 400 với thông báo tiếng Việt |
+| NT-21 | Huỷ vé (L-21) | Huỷ vé đã thanh toán của chuyến chưa khởi hành; huỷ vé chuyến COMPLETED/CANCELLED/đã khởi hành | Hoàn 90% vào ví, có dòng `refunds` COMPLETED, `total_tickets` giảm; trường hợp sau → 400 |
+| NT-22 | Báo cáo | Admin xem tổng doanh thu + biểu đồ 30 ngày sau khi có vé bị huỷ | Doanh thu đã trừ khoản hoàn |
+| NT-23 | Tài xế | Tài xế bấm hoàn thành chuyến trước giờ khởi hành; xác nhận tiền mặt khi chuyến COMPLETED | 400 |
+| NT-24 | Admin (L-22) | Xoá khách có khiếu nại; PUT chuyến với `status=XYZ`; đổi xe/tuyến của chuyến đã có đơn | 200; 400; 409 |
+| NT-25 | OTP (L-19) | Gửi 2 request `confirm` song song cùng OTP | Chỉ 1 thành công |
+| NT-26 | Seed (L-23) | Chạy `DML/01`, đăng nhập khach1/khach2/khach3, mở Vé của tôi | Mỗi khách thấy đơn của mình; khach3 VIP đơn 280.000đ |
+
 ## 5. Đối soát SQL (sau khi chạy `sql/views` + `sql/congthuctinhtoan`)
 
 ```sql

@@ -1,5 +1,7 @@
 package vn.pam.common.constant;
 
+import java.util.Set;
+
 /** Giá trị trạng thái lưu trong DB (cột VARCHAR có CHECK constraint). */
 public final class AppStatus {
 
@@ -73,6 +75,15 @@ public final class AppStatus {
     public static final class Gateway {
         public static final String CASH = "CASH";
         public static final String WALLET = "WALLET";
+        /** Ba cổng giả lập (PYC-02 D-5): không thu tiền thật, bật/tắt bằng {@code pam.payment.simulated-enabled}. */
+        public static final String VNPAY = "VNPAY";
+        public static final String MOMO = "MOMO";
+        public static final String CARD = "CARD";
+
+        /** Cổng giả lập — chỉ cho dùng khi cờ cấu hình bật. */
+        public static final Set<String> SIMULATED = Set.of(VNPAY, MOMO, CARD);
+        /** Whitelist cổng hợp lệ (D-5); giá trị khác → 400. */
+        public static final Set<String> ALLOWED = Set.of(CASH, WALLET, VNPAY, MOMO, CARD);
 
         private Gateway() {
         }

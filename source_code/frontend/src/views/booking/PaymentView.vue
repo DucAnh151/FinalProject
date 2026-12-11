@@ -264,7 +264,7 @@ async function setPin() {
   settingPin.value = true
   try {
     await paymentApi.setPaymentPin({ userId: auth.user.id, pin: newPin.value })
-    pinSetMsg.value = ui.t.payment.successTitle
+    pinSetMsg.value = ui.t.payment.setPinOk
     pinSetOk.value = true
     newPin.value = ''
   } catch (e) {
@@ -343,16 +343,9 @@ async function confirmPayment() {
     tickets.value = res.data.tickets
     step.value    = 3
 
-    const updatedUser = { ...auth.user }
-    if (selectedGateway.value === 'WALLET') {
-      updatedUser.walletBalance = Math.max(0, updatedUser.walletBalance - paymentData.value.totalPrice)
-    }
-    if (res.data.loyaltyTier) {
-      updatedUser.loyaltyTier  = res.data.loyaltyTier
-      updatedUser.totalTickets = res.data.totalTickets
-    }
-    auth.setUser(updatedUser)
     clearBookingSession()
+    // Tải lại user từ /auth/me để số dư ví + hạng VIP đúng theo backend
+    await auth.refreshUser()
   } catch (e) {
     errors.value.general = e.response?.data?.error || ui.t.payment.errOtpFail
   } finally {

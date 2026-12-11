@@ -27,9 +27,15 @@ public interface OtpCodeRepo extends JpaRepository<OtpCode, Long> {
             """)
     int expireActive(@Param("userId") Long userId, @Param("purpose") String purpose, @Param("now") Instant now);
 
+    /** Tăng số lần thử nhưng chỉ khi chưa chạm trần — request song song không vượt được giới hạn (BR-12). Trả 0 = đã hết lượt/đã dùng. */
     @Modifying
-    @Query("update OtpCode o set o.attemptCount = o.attemptCount + 1 where o.id = :id")
-    int incrementAttempts(@Param("id") Long id);
+    @Query("update OtpCode o set o.attemptCount = o.attemptCount + 1 where o.id = :id and o.usedAt is null and o.attemptCount < :max")
+    int incrementAttemptsIfBelow(@Param("id") Long id, @Param("max") int max);
+
+    /** Đánh dấu đã dùng nguyên tử: chỉ 1 request thắng (trả 1), request còn lại trả 0 (BR-12: dùng 1 lần). */
+    @Modifying
+    @Query("update OtpCode o set o.usedAt = :now where o.id = :id and o.usedAt is null")
+    int markUsedIfUnused(@Param("id") Long id, @Param("now") Instant now);
 
     @Modifying
     @Query("delete from OtpCode o where o.userId = :userId")

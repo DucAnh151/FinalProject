@@ -39,7 +39,7 @@
 
     <!-- VIEW 1: CHUYẾN CỦA TÔI / VIEW 2: SOÁT VÉ — giữ mounted, chỉ ẩn/hiện để không mất lịch sử soát vé -->
     <DriverTripList v-show="mainView === 'trips'" @manifest="trip => manifestTrip = trip" @scan="goToScanner" />
-    <TicketScanner v-show="mainView === 'scanner'" :trip="scannerTrip" @clear-trip="scannerTrip = null" />
+    <TicketScanner v-show="mainView === 'scanner'" :active="mainView === 'scanner'" :trip="scannerTrip" @clear-trip="scannerTrip = null" />
 
     <!-- MODAL: MANIFEST HÀNH KHÁCH -->
     <ManifestModal v-if="manifestTrip" :trip="manifestTrip" @close="manifestTrip = null" />

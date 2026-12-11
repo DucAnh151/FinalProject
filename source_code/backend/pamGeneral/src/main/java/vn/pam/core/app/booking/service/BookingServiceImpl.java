@@ -16,6 +16,8 @@ import vn.pam.core.app.booking.repo.BookingSeatRepo;
 import vn.pam.core.app.fleet.repo.SeatRepo;
 import vn.pam.core.app.notification.service.NotificationService;
 import vn.pam.core.app.payment.entity.Payment;
+import vn.pam.core.app.payment.entity.Refund;
+import vn.pam.core.app.payment.repo.RefundRepo;
 import vn.pam.core.app.route.entity.RouteStop;
 import vn.pam.core.app.route.repo.RouteStopRepo;
 import vn.pam.core.app.trip.entity.Trip;
@@ -24,6 +26,7 @@ import vn.pam.core.app.trip.repo.TripRepo;
 import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.entity.User;
 import vn.pam.core.app.user.repo.UserRepo;
+import vn.pam.core.app.user.service.LoyaltyService;
 import vn.pam.core.app.user.service.UserLookup;
 import vn.pam.core.app.wallet.service.WalletService;
 
@@ -53,6 +56,8 @@ public class BookingServiceImpl implements BookingService {
     private final WalletService walletService;
     private final BookingMapper bookingMapper;
     private final BookingReleaser bookingReleaser;
+    private final RefundRepo refundRepo;
+    private final LoyaltyService loyaltyService;
     private final NotificationService notificationService;
 
     @Override
@@ -93,8 +98,15 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus(AppStatus.Booking.PENDING);
         booking.setExpiresAt(expiresAt);
         bookingRepo.save(booking);
+        // Lưu ghế vào đơn ngay (tên/SĐT hành khách khai sau) để nhả ghế / kiểm tra thanh toán đúng theo đơn
+        bookingSeatRepo.saveAll(seatIds.stream().map(seatId -> {
+            BookingSeat bs = new BookingSeat();
+            bs.setBookingId(booking.getId());
+            bs.setSeatId(seatId);
+            return bs;
+        }).toList());
 
-        return new CreateBookingSdo(true, booking.getId(), AppStatus.Booking.PENDING, expiresAt);
+        return new CreateBookingSdo(true, booking.getId(), AppStatus.Booking.PENDING, expiresAt, booking.getTotalAmount());
     }
 
     @Override
@@ -112,6 +124,14 @@ public class BookingServiceImpl implements BookingService {
                 || sdi.passengers().stream().anyMatch(p -> p.seatId() == null || isBlank(p.name()) || isBlank(p.phone()))) {
             throw BusinessException.badRequest("Thiếu thông tin hành khách");
         }
+        // BR-02: tối đa 5 ghế; mỗi ghế khai đúng một lần
+        if (sdi.passengers().size() > BusinessRule.MAX_SEATS_PER_BOOKING) {
+            throw BusinessException.badRequest("Tối đa 5 ghế mỗi lần đặt");
+        }
+        Set<Long> passengerSeatIds = new HashSet<>(sdi.passengers().stream().map(PassengerSdi::seatId).toList());
+        if (passengerSeatIds.size() != sdi.passengers().size()) {
+            throw BusinessException.badRequest("Ghế hành khách bị trùng");
+        }
         Booking booking = bookingRepo.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> BusinessException.notFound(BOOKING_NOT_FOUND));
         if (!booking.getUserId().equals(userId)) {
@@ -120,7 +140,13 @@ public class BookingServiceImpl implements BookingService {
         if (!AppStatus.Booking.PENDING.equals(booking.getStatus())) {
             throw BusinessException.badRequest("Đơn đặt vé không còn chờ thanh toán");
         }
-        assertSeatsHeldBy(booking, sdi.passengers().stream().map(PassengerSdi::seatId).toList());
+        // Tập ghế khai báo phải đúng bằng tập ghế của đơn (không thiếu, không thừa, không mượn ghế đơn khác)
+        Map<Long, BookingSeat> orderSeats = new HashMap<>();
+        booking.getBookingSeats().forEach(bs -> orderSeats.put(bs.getSeatId(), bs));
+        if (!orderSeats.keySet().equals(passengerSeatIds)) {
+            throw BusinessException.badRequest("Danh sách hành khách phải đúng bằng các ghế của đơn đặt vé");
+        }
+        assertSeatsHeldBy(booking, List.copyOf(orderSeats.keySet()));
 
         if (sdi.pickupStopId() != null || sdi.dropoffStopId() != null) {
             Integer pickup = sdi.pickupStopId() != null ? sdi.pickupStopId() : booking.getPickupStopId();
@@ -131,16 +157,12 @@ public class BookingServiceImpl implements BookingService {
             booking.setDropoffStopId(dropoff);
         }
 
-        bookingSeatRepo.deleteByBookingId(bookingId);
-        List<BookingSeat> seats = sdi.passengers().stream().map(p -> {
-            BookingSeat bs = new BookingSeat();
-            bs.setBookingId(bookingId);
-            bs.setSeatId(p.seatId());
+        // Cập nhật tại chỗ (không xoá/chèn lại) để giữ id booking_seats và unique (booking_id, seat_id)
+        for (PassengerSdi p : sdi.passengers()) {
+            BookingSeat bs = orderSeats.get(p.seatId());
             bs.setPassengerName(p.name().trim());
             bs.setPassengerPhone(p.phone().trim());
-            return bs;
-        }).toList();
-        bookingSeatRepo.saveAll(seats);
+        }
     }
 
     @Override
@@ -162,6 +184,7 @@ public class BookingServiceImpl implements BookingService {
         if (confirmed && booking.getTickets().stream().anyMatch(t -> AppStatus.Ticket.USED.equals(t.getStatus()))) {
             throw BusinessException.badRequest("Vé đã sử dụng, không thể hủy");
         }
+        assertCancellableTrip(booking.getTrip());
 
         long refundAmount = 0;
         double refundRate = 0;
@@ -179,6 +202,11 @@ public class BookingServiceImpl implements BookingService {
                     "Hoàn tiền 90% hủy vé #" + bookingId + " (" + paid.get().getGateway() + ")", bookingId);
             notificationService.notifyUser(userId, AppStatus.NotificationType.REFUND, "Hoàn tiền hủy vé",
                     "Đã hoàn " + MoneyUtil.format(refundAmount) + "đ vào ví do hủy vé #" + bookingId + " (giữ lại phí hủy 10%).");
+            recordRefund(booking, paid.get(), refundAmount);
+        }
+        if (confirmed) {
+            // D-8 (BR-07): vé đã được cộng khi xác nhận → trừ lại khi hủy
+            loyaltyService.removeTickets(userLookup.requireForUpdate(userId), booking.getBookingSeats().size());
         }
 
         bookingReleaser.release(booking);
@@ -205,6 +233,28 @@ public class BookingServiceImpl implements BookingService {
         // Số chuyến chỉ để thống kê, không còn là điều kiện VIP (BR-07, PYC-01)
         user.setTotalTrips(user.tripCount() + 1);
         return new BookingStatusSdo(true, bookingId, booking.getStatus());
+    }
+
+    /** D-7: khách chỉ tự hủy khi chuyến chưa khởi hành và chưa COMPLETED/CANCELLED; chuyến bị hủy đi luồng khiếu nại (BR-20). */
+    private static void assertCancellableTrip(Trip trip) {
+        if (AppStatus.Trip.CANCELLED.equals(trip.getStatus())) {
+            throw BusinessException.badRequest("Chuyến xe đã bị hủy, vui lòng gửi khiếu nại để được hoàn tiền");
+        }
+        if (AppStatus.Trip.COMPLETED.equals(trip.getStatus()) || !trip.getDepartureTime().isAfter(Instant.now())) {
+            throw BusinessException.badRequest("Chuyến xe đã khởi hành hoặc kết thúc, không thể hủy vé");
+        }
+    }
+
+    /** Ghi refunds COMPLETED cho khoản hoàn 90% (BR-04) để báo cáo doanh thu trừ đúng. */
+    private void recordRefund(Booking booking, Payment payment, long amount) {
+        Refund refund = new Refund();
+        refund.setBookingId(booking.getId());
+        refund.setPaymentId(payment.getId());
+        refund.setAmount((int) amount);
+        refund.setRefundRate(BusinessRule.REFUND_RATE);
+        refund.setStatus(AppStatus.RefundStatus.COMPLETED);
+        refund.setProcessedAt(Instant.now());
+        refundRepo.save(refund);
     }
 
     private static List<Long> validateCreate(CreateBookingSdi sdi) {

@@ -44,6 +44,9 @@ pam:
   otp:
     # true: trả OTP trong response — CHỈ dùng khi chưa có kênh gửi SMS/email (PYC-01 D-1). Production: false
     expose-in-response: ${OTP_EXPOSE_IN_RESPONSE:true}
+  payment:
+    # D-5 (PYC-02): true = cho dùng 3 cổng giả lập VNPAY/MOMO/CARD (không thu tiền thật, chỉ demo). Production: false
+    simulated-enabled: ${PAYMENT_SIMULATED_ENABLED:true}
   upload:
     # Thư mục lưu ảnh upload; đường dẫn tương đối tính từ thư mục chạy lệnh (source_code/backend) → ./uploads
     dir: ${UPLOAD_DIR:./uploads}

@@ -16,6 +16,9 @@ export const VIP_TICKET_THRESHOLD = 100
 /** BR-07: tổng nạp tích lũy để lên VIP (VNĐ) */
 export const VIP_TOPUP_THRESHOLD = 10_000_000
 
+/** BR-08: hệ số giá vé của khách VIP (giảm 20%) — chỉ để ước tính hiển thị, tiền thật do backend tính */
+export const VIP_PRICE_FACTOR = 0.8
+
 /** BR-20: độ dài tối đa lý do khiếu nại */
 export const COMPLAINT_REASON_MAX = 1000
 

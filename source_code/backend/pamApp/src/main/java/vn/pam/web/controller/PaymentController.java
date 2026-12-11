@@ -9,7 +9,6 @@ import vn.pam.config.security.CurrentUser;
 import vn.pam.core.app.booking.model.BookingConfirmedSdo;
 import vn.pam.core.app.payment.model.*;
 import vn.pam.core.app.payment.service.PaymentService;
-import vn.pam.core.app.wallet.model.WalletBalanceSdo;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -40,12 +39,5 @@ public class PaymentController {
     public SuccessSdo setPin(@RequestBody SetPinSdi sdi) {
         paymentService.setPin(currentUser.assertSelf(sdi.userId()), sdi.pin());
         return SuccessSdo.ok("Đã cài mật khẩu thanh toán");
-    }
-
-    // POST /api/payments/recharge
-    @PostMapping("/recharge")
-    @Operation(summary = "Nạp tiền giả lập vào ví (không qua OTP)")
-    public WalletBalanceSdo recharge(@RequestBody RechargeSdi sdi) {
-        return paymentService.recharge(currentUser.assertSelf(sdi.userId()), sdi);
     }
 }

@@ -27,6 +27,17 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    // Tải lại số dư / hạng VIP sau giao dịch; lỗi mạng thì giữ user hiện tại
+    // (401 thật đã được interceptor xử lý → về /login).
+    async refreshUser() {
+      try {
+        const res = await authApi.getMe()
+        this.setUser(res.data)
+      } catch (err) {
+        console.error('[Auth] Không tải lại được thông tin user:', err.response?.status ?? err.message)
+      }
+    },
+
     async login(identifier, password) {
       const res = await authApi.login({ identifier, password })
       this.setUser(res.data.user)

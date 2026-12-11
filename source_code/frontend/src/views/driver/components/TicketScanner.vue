@@ -122,15 +122,16 @@
 </template>
 
 <script setup>
-import { ref, onUnmounted } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
 import * as ticketApi from '@/domains/pam/ticket'
 import { useFormat } from '@/composables/useFormat'
 
 // Soát vé: quét QR bằng camera (BarcodeDetector) hoặc nhập tay, hiện kết quả + lịch sử check-in.
-defineProps({
-  trip: { type: Object, default: null },   // chuyến đang soát (chọn từ danh sách chuyến)
+const props = defineProps({
+  trip:   { type: Object, default: null },   // chuyến đang soát (chọn từ danh sách chuyến)
+  active: { type: Boolean, default: true },  // false khi rời tab Soát vé → tắt camera (giữ lịch sử)
 })
 const emit = defineEmits(['clear-trip'])
 
@@ -146,6 +147,10 @@ const cameraActive = ref(false)
 const videoEl      = ref(null)
 let stream         = null
 let barcodeInterval = null
+
+watch(() => props.active, (isActive) => {
+  if (!isActive) stopCamera()
+})
 
 onUnmounted(() => {
   stopCamera()

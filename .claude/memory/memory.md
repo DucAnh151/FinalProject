@@ -99,3 +99,23 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
 - **Thay đổi chính**: view VIP theo BR-07 mới (nạp ≥ 10tr hoặc ≥ 100 vé, bỏ total_trips) — L-15 đã sửa; README ghi seed dời theo ngày chạy; seed yêu cầu DDL 01→07; CLAUDE.md/vue-style cập nhật sau khi tách view (GĐ4b).
 - **Lý do**: đóng PYC-01 (GĐ1→GĐ5 xong code + tài liệu). `npm run build` và `mvn -B -q compile` sạch sau GĐ4b.
 - **Ghi chú**: chưa chạy với DB thật. User chạy DDL 04 (nếu cột ảnh còn `text`) → 05 → 06 → 07, đặt `COOKIE_SECURE=false` khi dev, backup DB + thư mục `UPLOAD_DIR` trước khi chạy bản mới (ImageMigrator). Còn mở: L-08 (giới hạn theo IP), L-12 (OTP chưa có kênh gửi, D-1). `PYC/` chưa có pyc_02.
+
+## 2026-12-11 — PYC-02 mục 4: vá frontend
+
+- **Phạm vi**: `source_code/frontend/src/{constants/businessRules.js, store/modules/booking.js, utils/http/axios.js, views/booking/{SeatMapView,BookingView,PaymentView}.vue, views/user/SettingsView.vue, views/driver/{DriverView.vue,components/TicketScanner.vue}, locales/{vi,en}.js}`.
+- **Thay đổi chính**: giá ước tính VIP (`VIP_PRICE_FACTOR`) + lưu `totalAmount` từ backend vào store; sau thanh toán/nạp ví gọi `auth.restore()` thay vì tự trừ số dư; "Quay lại" ở BookingView huỷ đơn PENDING (`bookStore.clearBooking()`), 401 xoá `pam_booking`; TicketScanner prop `active` tắt camera khi rời tab; key `payment.setPinOk`; SeatMapView không rò interval + bỏ poll khi tab ẩn.
+- **Lý do**: PYC-02 mục 4 (BR-08, BR-01, BR-03). `npm run build` sạch; chưa bấm thử UI. Service FE không có hàm `/payments/recharge`.
+
+## 2026-12-11 — PYC-02: vá backend + SQL (mục 1, 2, 3, 5)
+
+- **Phạm vi**: `pamGeneral` (booking/payment/admin/driver/notification/user/wallet service + repo), `pamApp/.../PaymentController`, `application.yml`, `.env.example`, `sql/DDL/08_2026-12-11_pyc02-va-loi.sql`, `sql/DML/01_seed_data.sql`, `sql/README.md`, `tai_lieu/{04_thiet_ke/TKCT,TKCSDL, 05_kiem_thu/NHAT_KY_LOI,KE_HOACH_KIEM_THU, 06_ban_giao/HUONG_DAN_CAI_DAT}.md`.
+- **Thay đổi chính**: tạo đơn lưu ghế vào `booking_seats`, khai hành khách đúng tập ghế, nhả ghế chỉ ghế của đơn; whitelist gateway + cờ `PAYMENT_SIMULATED_ENABLED`, bỏ `/payments/recharge`; `UserLookup.requireForUpdate` refresh; OTP dùng 1 lần + đếm lượt nguyên tử; huỷ vé theo D-7, ghi `refunds`, trừ `total_tickets` (D-8, `LoyaltyService.removeTickets`); doanh thu trừ refunds; admin xoá user dọn complaints/refunds, sửa chuyến whitelist status + cấm đổi xe/tuyến khi đã có đơn; `CreateBookingSdo.totalAmount`. Seed viết lại (thêm khach2, khach3 VIP).
+- **Lý do**: PYC-02 (L-16..L-23). `mvn -B -q compile` sạch; chưa chạy với DB thật.
+- **Ghi chú**: user chạy SELECT kiểm ở đầu DDL 08 rồi chạy DDL 08 TRƯỚC khi khởi động backend mới; production đặt `PAYMENT_SIMULATED_ENABLED=false`. View `sql/views/v_revenue_by_day` chưa trừ refunds.
+
+## 2026-12-11 — Sửa DDL 08: CHECK constraint lỗi 1064 trên MariaDB
+
+- **Phạm vi**: `source_code/sql/DDL/08_2026-12-11_pyc02-va-loi.sql` (mục 4).
+- **Thay đổi chính**: bỏ `ADD CONSTRAINT IF NOT EXISTS ... CHECK` (MariaDB không hỗ trợ IF NOT EXISTS cho CHECK) → `DROP CONSTRAINT IF EXISTS` rồi `ADD CONSTRAINT ... CHECK`, mỗi câu 1 dòng.
+- **Lý do**: user chạy trên DataGrip báo `[42000][1064]` tại câu CHECK đầu tiên.
+- **Ghi chú**: phần 1–3 của DDL 08 đã chạy xong; chỉ cần chạy lại mục 4 (hoặc cả file — idempotent).

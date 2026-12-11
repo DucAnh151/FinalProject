@@ -22,6 +22,7 @@ import vn.pam.core.app.trip.repo.TripSeatStatusRepo;
 import vn.pam.core.app.user.repo.UserRepo;
 
 import java.time.Instant;
+import java.util.Set;
 
 import static vn.pam.common.util.TextUtil.isBlank;
 
@@ -30,6 +31,8 @@ import static vn.pam.common.util.TextUtil.isBlank;
 public class AdminTripServiceImpl implements AdminTripService {
 
     private static final String TRIP_NOT_FOUND = "Không tìm thấy chuyến xe";
+    private static final Set<String> TRIP_STATUSES = Set.of(AppStatus.Trip.OPEN, AppStatus.Trip.CLOSED,
+            AppStatus.Trip.COMPLETED, AppStatus.Trip.CANCELLED);
 
     private final TripRepo tripRepo;
     private final BookingRepo bookingRepo;
@@ -79,15 +82,17 @@ public class AdminTripServiceImpl implements AdminTripService {
             trip.setAssignedDriverId(validDriverId(body.getLong("assignedDriverId")));
         }
         if (body.hasValue("status")) {
-            trip.setStatus(body.getString("status"));
+            trip.setStatus(validStatus(body.getString("status")));
         }
         if (body.has("priceOverride")) {
             trip.setPriceOverride(body.getInt("priceOverride"));
         }
-        if (body.hasValue("routeId")) {
+        if (body.hasValue("routeId") && !body.getInt("routeId").equals(trip.getRouteId())) {
+            assertNoBookings(tripId, "tuyến");
             trip.setRouteId(body.getInt("routeId"));
         }
-        if (body.hasValue("vehicleId")) {
+        if (body.hasValue("vehicleId") && !body.getInt("vehicleId").equals(trip.getVehicleId())) {
+            assertNoBookings(tripId, "xe");
             trip.setVehicleId(body.getInt("vehicleId"));
         }
         if (body.hasValue("operatorId")) {
@@ -128,6 +133,21 @@ public class AdminTripServiceImpl implements AdminTripService {
         tripRepo.saveAndFlush(trip);
         entityManager.refresh(trip);
         return adminMapper.toTrip(trip);
+    }
+
+    /** Trạng thái chuyến chỉ nhận giá trị trong AppStatus.Trip. */
+    private static String validStatus(String status) {
+        if (!TRIP_STATUSES.contains(status)) {
+            throw BusinessException.badRequest("Trạng thái chuyến không hợp lệ");
+        }
+        return status;
+    }
+
+    /** Đổi tuyến/xe khi đã có đơn sẽ làm sai ghế, điểm đón/trả và giá của đơn → cấm. */
+    private void assertNoBookings(Long tripId, String what) {
+        if (bookingRepo.countByTripId(tripId) > 0) {
+            throw BusinessException.conflict("Chuyến đã có đơn đặt vé, không thể đổi " + what);
+        }
     }
 
     /** null = bỏ phân công; có giá trị thì phải là tài khoản DRIVER. */

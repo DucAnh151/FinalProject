@@ -1,7 +1,7 @@
 <template>
   <div class="booking-page">
     <!-- NAV -->
-    <UserHeader backTo="history" />
+    <UserHeader :backTo="goBackToSeatMap" />
 
     <div v-if="!booking" class="full-loading">
       <div class="spinner"></div>
@@ -175,7 +175,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useBookingStore } from '@/store/modules/booking'
 import { useUiStore } from '@/store/modules/ui'
-import { SEAT_LOCK_SECONDS } from '@/constants/businessRules'
+import { SEAT_LOCK_SECONDS, VIP_PRICE_FACTOR } from '@/constants/businessRules'
 import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
 import * as bookingApi from '@/domains/pam/booking'
 import * as tripApi from '@/domains/pam/trip'
@@ -206,11 +206,29 @@ const dropoffStops = computed(() =>
   stops.value.filter(s => s.type === 'DROPOFF' || s.type === 'BOTH')
 )
 
+// Ưu tiên số tiền backend đã tính (có giảm VIP); thiếu thì ước tính theo BR-08
 const totalPrice = computed(() => {
+  if (bookStore.totalPrice > 0) return bookStore.totalPrice
   const seats = booking.value?.seats?.length || 0
   const price = booking.value?.trip?.price || 0
-  return seats * price
+  const base  = seats * price
+  return auth.user?.loyaltyTier === 'VIP_CUSTOMER' ? Math.round(base * VIP_PRICE_FACTOR) : base
 })
+
+// "Quay lại" về sơ đồ ghế: huỷ đơn PENDING để nhả ghế rồi mới chọn lại
+async function goBackToSeatMap() {
+  const bookingId = bookStore.bookingId
+  const tripId    = bookStore.selectedTrip?.id
+  if (bookingId) {
+    try {
+      await bookingApi.cancelBooking(bookingId, { userId: auth.user.id })
+    } catch (e) {
+      alert(e.response?.data?.error || ui.t.booking.errReleaseSeats)
+    }
+    bookStore.clearBooking()
+  }
+  router.push(tripId ? `/trips/${tripId}/seats` : '/')
+}
 
 onMounted(async () => {
   const storeHasBooking = bookStore.hasActiveBooking

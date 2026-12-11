@@ -199,6 +199,7 @@ export default {
     errPickup:        'Vui lòng chọn điểm đón',
     errDropoff:       'Vui lòng chọn điểm trả',
     errStops:         'Không tải được điểm dừng',
+    errReleaseSeats:  'Không huỷ được đơn giữ ghế; ghế sẽ tự nhả khi hết thời gian giữ.',
     cancelWarning:    '⚠️ Lưu ý: Sau khi thanh toán, hủy vé sẽ bị tính phí 10% (hoàn lại 90% giá trị vé).',
   },
 
@@ -215,6 +216,7 @@ export default {
     setPinNewLabel: 'Nhập PIN mới (6 số)',
     setPinBtn:      'Cài PIN',
     setPinSetting:  '...',
+    setPinOk:       'Đã cài PIN thanh toán thành công',
     confirmBtn:     'XÁC NHẬN →',
     processing:     'Đang xử lý...',
     otpTitle:       'XÁC NHẬN OTP',

@@ -18,7 +18,7 @@ Xác thực (PYC-01): JWT nằm trong cookie **HttpOnly** `pam_token` (`Path=/ap
 Mã lỗi: 400 dữ liệu sai / sai PIN-OTP-mật khẩu · 401 thiếu/sai token hoặc sai thông tin đăng nhập · 403 sai quyền, tài khoản khoá,
 vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị giữ, SĐT/email đã dùng) · 429 tài khoản/PIN đang khoá tạm (BR-19) hoặc gửi lại OTP quá sớm (BR-12) · 500 lỗi server.
 
-## 2. Danh sách endpoint (84)
+## 2. Danh sách endpoint (83)
 
 ### Auth — `AuthController`
 | Method | Path | Mô tả |
@@ -52,19 +52,18 @@ vi phạm BR-13/14/17 · 404 không tìm thấy · 409 trùng (ghế đã bị g
 ### Đặt vé — `BookingController`
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/bookings` | Giữ ghế 5 phút (BR-01/02/03/13), tạo booking PENDING; ghế bị giữ → 409 |
+| POST | `/api/bookings` | Giữ ghế 5 phút (BR-01/02/03/13), tạo booking PENDING và lưu ghế vào `booking_seats` (tên/SĐT để trống); ghế bị giữ → 409. Trả `{ success, bookingId, status, expiresAt, totalAmount }` — `totalAmount` do backend tính (đã gồm VIP -20%, BR-08) |
 | GET | `/api/bookings/my?userId=` | Vé của tôi |
-| PUT | `/api/bookings/{id}/passengers` | Lưu thông tin hành khách (ghế phải đang LOCKED bởi chính người đặt) |
-| POST | `/api/bookings/{id}/cancel` | Hủy; đã thanh toán → hoàn 90 % vào ví (BR-04) |
+| PUT | `/api/bookings/{id}/passengers` | Khai hành khách: tập ghế gửi lên phải đúng bằng tập ghế của đơn, không trùng, tối đa 5 (BR-02); ghế phải đang LOCKED bởi chính người đặt |
+| POST | `/api/bookings/{id}/cancel` | Hủy (PYC-02 D-7: chỉ khi chuyến chưa khởi hành, chưa COMPLETED/CANCELLED; chuyến bị hủy → khiếu nại BR-20). Đã thanh toán → hoàn 90 % vào ví + ghi `refunds` COMPLETED (BR-04), trừ lại `total_tickets` (D-8) |
 | POST | `/api/bookings/{id}/complete` | Khách xác nhận đã đi (trip COMPLETED) → +1 chuyến, xét VIP |
 
 ### Thanh toán — `PaymentController`
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/payments/initiate` | Tạo payment PENDING; WALLET → sinh OTP (BR-12) |
+| POST | `/api/payments/initiate` | `gateway` chỉ nhận `WALLET`, `CASH`, `VNPAY`, `MOMO`, `CARD` (khác → 400; D-5). `VNPAY/MOMO/CARD` là cổng **giả lập**, bị từ chối (400) khi `PAYMENT_SIMULATED_ENABLED=false`. Yêu cầu chuyến OPEN/CLOSED chưa khởi hành, đủ tên + SĐT mọi ghế, ghế còn LOCKED bởi chính user. Tạo payment PENDING; online/ví → kiểm PIN, sinh OTP (BR-12) |
 | POST | `/api/payments/confirm` | WALLET: kiểm PIN + OTP, trừ ví (BR-09); CASH: giữ booking chờ tài xế (BR-10/15) |
 | POST | `/api/payments/set-pin` | Đặt PIN 6 số (BR-11); DRIVER → 403 (BR-17) |
-| POST | `/api/payments/recharge` | Nạp ví giả lập (xét VIP theo tổng nạp) |
 
 ### Ví — `WalletController`
 | Method | Path | Mô tả |

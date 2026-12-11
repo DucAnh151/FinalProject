@@ -202,8 +202,10 @@ Index: `(trip_id)` · `(user_id)`
 | `id` | BIGINT AUTO_INCREMENT |  |  | PK |
 | `booking_id` | BIGINT |  |  | FK → bookings.id |
 | `seat_id` | BIGINT |  |  | FK → seats.id |
-| `passenger_name` | VARCHAR(200) |  |  |  |
-| `passenger_phone` | VARCHAR(15) |  |  |  |
+| `passenger_name` | VARCHAR(200) | ✔ |  | NULL đến khi khai hành khách (DDL 08) |
+| `passenger_phone` | VARCHAR(15) | ✔ |  | NULL đến khi khai hành khách (DDL 08) |
+
+Index: UNIQUE `(booking_id, seat_id)` (DDL 08). `tickets`: UNIQUE `(booking_seat_id)` (DDL 08).
 
 ### `payments`
 

@@ -8,6 +8,9 @@ public interface LoyaltyService {
     /** Cộng số vé vừa xuất rồi xét VIP theo số vé. */
     void addTicketsAndEvaluate(User user, int newTickets);
 
+    /** PYC-02 D-8: huỷ vé / hoàn tiền khiếu nại → trừ lại số vé (không âm). Đã lên VIP thì không hạ hạng. */
+    void removeTickets(User user, int tickets);
+
     /** Xét VIP theo số vé CONFIRMED (≥ 100). */
     void evaluateByTickets(User user);
 

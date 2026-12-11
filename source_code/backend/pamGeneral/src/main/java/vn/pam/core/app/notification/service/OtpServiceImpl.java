@@ -65,9 +65,12 @@ public class OtpServiceImpl implements OtpService {
         if (code.attempts() >= BusinessRule.OTP_MAX_ATTEMPTS) {
             throw BusinessException.badRequest(REVOKED);
         }
+        // Trừ lượt thử nguyên tử trước khi so mã: request song song không vượt được giới hạn (BR-12)
+        if (!attemptRecorder.consumeAttempt(code.getId(), BusinessRule.OTP_MAX_ATTEMPTS)) {
+            throw BusinessException.badRequest(REVOKED);
+        }
         // 400 thay vì 401: 401 làm frontend tự đăng xuất
         if (otp == null || !passwordEncoder.matches(otp.trim(), code.getCodeHash())) {
-            attemptRecorder.recordWrong(code.getId());
             int remaining = BusinessRule.OTP_MAX_ATTEMPTS - code.attempts() - 1;
             throw BusinessException.badRequest(remaining > 0
                     ? "OTP không đúng (còn " + remaining + " lần thử)"
@@ -78,8 +81,10 @@ public class OtpServiceImpl implements OtpService {
 
     @Override
     public void markUsed(OtpRecord record) {
-        record.code().setUsedAt(Instant.now());
-        otpCodeRepo.save(record.code());
+        // BR-12: dùng 1 lần — UPDATE ... WHERE used_at IS NULL phải đúng 1 dòng, request song song thua → rollback
+        if (otpCodeRepo.markUsedIfUnused(record.code().getId(), Instant.now()) != 1) {
+            throw BusinessException.badRequest(NOT_FOUND);
+        }
     }
 
     @Override

@@ -6,11 +6,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import vn.pam.core.app.booking.entity.Complaint;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +21,11 @@ public interface ComplaintRepo extends JpaRepository<Complaint, Long> {
 
     /** Mỗi booking chỉ một khiếu nại PENDING (BR-20). */
     boolean existsByBookingIdAndStatus(Long bookingId, String status);
+
+    /** Xoá khiếu nại theo đơn — dùng khi admin xoá user (khoá ngoại complaints → bookings). */
+    @Modifying
+    @Query("delete from Complaint c where c.bookingId in :bookingIds")
+    int deleteByBookingIdIn(@Param("bookingIds") Collection<Long> bookingIds);
 
     /** Khoá dòng khiếu nại khi xử lý — chặn hai admin duyệt/từ chối cùng lúc. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

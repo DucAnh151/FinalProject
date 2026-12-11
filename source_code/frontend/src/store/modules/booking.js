@@ -125,6 +125,18 @@ export const useBookingStore = defineStore('booking', {
       this._persist()
     },
 
+    // ── Bỏ đơn đang dở (đã huỷ để nhả ghế) nhưng giữ kết quả tìm kiếm + chuyến đã chọn ──
+    clearBooking() {
+      this.bookingId     = null
+      this.expiresAt     = null
+      this.seats         = []
+      this.passengers    = []
+      this.pickupStopId  = null
+      this.dropoffStopId = null
+      this.totalPrice    = 0
+      this._persist()
+    },
+
     // ── Clear everything after payment completes or on manual reset ──
     clear() {
       Object.assign(this, defaultState())

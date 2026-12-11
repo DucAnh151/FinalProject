@@ -67,6 +67,36 @@ public interface TripSeatStatusRepo extends JpaRepository<TripSeatStatus, Long> 
                   @Param("seatIds") Collection<Long> seatIds,
                   @Param("status") String status);
 
+    /**
+     * Nhả ghế LOCKED còn thuộc đơn: do đúng user của đơn giữ và lock không muộn hơn hạn giữ của đơn
+     * (lock mới hơn = user đặt lại ghế đó ở đơn khác → không đụng). PYC-02 mục 1.
+     */
+    @Modifying
+    @Query("""
+            update TripSeatStatus s
+               set s.status = :available, s.lockedUntil = null, s.lockedByUserId = null
+             where s.tripId = :tripId and s.seatId in :seatIds
+               and s.status = :locked and s.lockedByUserId = :userId and s.lockedUntil <= :bookingExpiresAt
+            """)
+    int releaseLockedOfBooking(@Param("tripId") Long tripId,
+                               @Param("seatIds") Collection<Long> seatIds,
+                               @Param("userId") Long userId,
+                               @Param("bookingExpiresAt") Instant bookingExpiresAt,
+                               @Param("locked") String locked,
+                               @Param("available") String available);
+
+    /** Nhả ghế CONFIRMED của đơn đã chốt (CONFIRMED / tiền mặt chờ thu). Chỉ gọi khi đơn thật sự giữ ghế CONFIRMED. */
+    @Modifying
+    @Query("""
+            update TripSeatStatus s
+               set s.status = :available, s.lockedUntil = null, s.lockedByUserId = null
+             where s.tripId = :tripId and s.seatId in :seatIds and s.status = :confirmed
+            """)
+    int releaseConfirmedOfBooking(@Param("tripId") Long tripId,
+                                  @Param("seatIds") Collection<Long> seatIds,
+                                  @Param("confirmed") String confirmed,
+                                  @Param("available") String available);
+
     /** BR-01: nhả các ghế LOCKED đã quá hạn (kể cả ghế mồ côi không có booking). */
     @Modifying
     @Query("""

@@ -192,6 +192,7 @@ export default {
     errPickup:        'Please choose a pickup point',
     errDropoff:       'Please choose a drop-off point',
     errStops:         'Could not load stops',
+    errReleaseSeats:  'Could not cancel the seat hold; seats will be released when the hold expires.',
     cancelWarning:    '⚠️ Note: After payment, cancelling a ticket incurs a 10% fee (90% refund).',
   },
 
@@ -207,6 +208,7 @@ export default {
     setPinNewLabel: 'New PIN (6 digits)',
     setPinBtn:      'Set PIN',
     setPinSetting:  '...',
+    setPinOk:       'Payment PIN set successfully',
     confirmBtn:     'CONFIRM →',
     processing:     'Processing...',
     otpTitle:       'CONFIRM OTP',

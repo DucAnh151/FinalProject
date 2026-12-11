@@ -28,9 +28,23 @@ public class BookingReleaser {
         paymentRepo.updateStatusByBooking(booking.getId(), AppStatus.Payment.PENDING, AppStatus.Payment.FAILED);
         List<Long> seatIds = booking.getBookingSeats().stream().map(BookingSeat::getSeatId).toList();
         if (!seatIds.isEmpty()) {
-            tripSeatStatusRepo.setStatus(booking.getTripId(), seatIds, AppStatus.Seat.AVAILABLE);
+            releaseSeats(booking, seatIds);
         }
         booking.setStatus(AppStatus.Booking.CANCELLED);
         booking.setExpiresAt(null);
+    }
+
+    /** Chỉ nhả ghế còn thuộc đơn này — không nhả ghế người khác vừa giữ sau khi lock của đơn hết hạn. */
+    private void releaseSeats(Booking booking, List<Long> seatIds) {
+        // Ghế CONFIRMED chỉ thuộc đơn này khi đơn đã CONFIRMED hoặc là đơn tiền mặt chờ thu
+        boolean holdsConfirmed = AppStatus.Booking.CONFIRMED.equals(booking.getStatus()) || booking.isCashPending();
+        if (holdsConfirmed) {
+            tripSeatStatusRepo.releaseConfirmedOfBooking(booking.getTripId(), seatIds,
+                    AppStatus.Seat.CONFIRMED, AppStatus.Seat.AVAILABLE);
+        }
+        if (booking.getExpiresAt() != null) {
+            tripSeatStatusRepo.releaseLockedOfBooking(booking.getTripId(), seatIds, booking.getUserId(),
+                    booking.getExpiresAt(), AppStatus.Seat.LOCKED, AppStatus.Seat.AVAILABLE);
+        }
     }
 }

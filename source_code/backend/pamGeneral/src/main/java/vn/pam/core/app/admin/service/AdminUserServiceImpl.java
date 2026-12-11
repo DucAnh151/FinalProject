@@ -15,6 +15,7 @@ import vn.pam.core.app.admin.mapper.AdminMapper;
 import vn.pam.core.app.admin.model.*;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.booking.repo.BookingSeatRepo;
+import vn.pam.core.app.booking.repo.ComplaintRepo;
 import vn.pam.core.app.notification.repo.NotificationRepo;
 import vn.pam.core.app.notification.repo.OtpCodeRepo;
 import vn.pam.core.app.payment.repo.PaymentRepo;
@@ -50,6 +51,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final TicketRepo ticketRepo;
     private final PaymentRepo paymentRepo;
     private final RefundRepo refundRepo;
+    private final ComplaintRepo complaintRepo;
     private final ReviewRepo reviewRepo;
     private final NotificationRepo notificationRepo;
     private final OtpCodeRepo otpCodeRepo;
@@ -198,12 +200,11 @@ public class AdminUserServiceImpl implements AdminUserService {
         tripSeatStatusRepo.deleteByLockedByUserId(userId);
         List<Long> bookingIds = bookingRepo.findIdsByUserId(userId);
         if (!bookingIds.isEmpty()) {
+            // complaints / refunds tham chiếu bookings (và payments) → xoá trước, nếu không FK gây 500
+            complaintRepo.deleteByBookingIdIn(bookingIds);
+            refundRepo.deleteByBookingIdIn(bookingIds);
             ticketRepo.deleteByBookingIdIn(bookingIds);
             bookingSeatRepo.deleteByBookingIdIn(bookingIds);
-            List<Long> paymentIds = paymentRepo.findIdsByBookingIdIn(bookingIds);
-            if (!paymentIds.isEmpty()) {
-                refundRepo.deleteByPaymentIdIn(paymentIds);
-            }
             paymentRepo.deleteByBookingIdIn(bookingIds);
             bookingRepo.deleteByUserId(userId);
         }

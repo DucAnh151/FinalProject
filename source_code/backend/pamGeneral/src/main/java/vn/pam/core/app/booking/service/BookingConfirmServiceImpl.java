@@ -34,7 +34,7 @@ public class BookingConfirmServiceImpl implements BookingConfirmService {
     @Transactional
     public BookingConfirmedSdo confirmAndIssueTickets(Booking booking, String paymentMethod) {
         List<BookingSeat> seats = booking.getBookingSeats();
-        if (seats.isEmpty()) {
+        if (seats.isEmpty() || !seats.stream().allMatch(BookingSeat::hasPassenger)) {
             throw BusinessException.badRequest("Thiếu thông tin hành khách");
         }
 

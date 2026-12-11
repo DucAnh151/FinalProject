@@ -19,6 +19,8 @@ http.interceptors.response.use(
     const url = err.config?.url || ''
     const isAuthCall = AUTH_ENDPOINTS.some(path => url.split('?')[0].endsWith(path))
     if (err.response?.status === 401 && !isAuthCall && window.location.pathname !== '/login') {
+      // Xoá luồng đặt vé dở — gỡ thẳng key localStorage để không import store (tránh vòng phụ thuộc)
+      localStorage.removeItem('pam_booking')
       // Tải lại trang để xoá trạng thái đăng nhập đang giữ trong bộ nhớ
       window.location.href = '/login'
     }

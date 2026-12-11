@@ -389,7 +389,7 @@ async function confirmTopup() {
     rechargeOk.value   = true
     rechargeAmount.value = ''; rechargePin.value = ''; topupOtp.value = ''
     topupOtpStep.value = false
-    auth.setUser({ ...auth.user, walletBalance: res.data.walletBalance })
+    await auth.refreshUser()  // số dư + hạng VIP theo backend
     await loadWallet()
   } catch (e) {
     rechargeMsg.value = e.response?.data?.error || 'Xác nhận thất bại'

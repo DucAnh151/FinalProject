@@ -139,3 +139,30 @@ Entry mới thêm vào **cuối file**. Không ghi đè entry cũ.
 - **Phạm vi**: `tai_lieu/05_kiem_thu/TONG_HOP_XU_LY_LOI.md` (mới).
 - **Thay đổi chính**: gom quyết định D-5..D-13, từng lỗi tính năng/nghiệp vụ (kịch bản → cách xử lý → vị trí code → mã L-16..L-29), SQL cần chạy, mục còn tồn tại.
 - **Lý do**: user yêu cầu ghi lại phần xử lý lỗi vào 1 file .md.
+
+## 2026-12-17 — Sửa lỗi upload ảnh (415 Content-Type application/json)
+
+- **Phạm vi**: `source_code/frontend/src/services/app/file.js`.
+- **Thay đổi chính**: `uploadImage` gửi kèm header `Content-Type: multipart/form-data`.
+- **Lý do**: axios instance đặt mặc định `application/json` → axios 1.x tự chuyển FormData thành JSON, backend `POST /api/files/images` (consumes multipart) báo `HttpMediaTypeNotSupportedException`. Ảnh avatar/logo/khiếu nại đều đi qua hàm này.
+
+## 2026-12-17 — Sửa lỗi ảnh đại diện bị mất sau khi đăng xuất (L-31)
+
+- **Phạm vi**: `pamGeneral/.../user/service/AuthServiceImpl.java` (updateProfile), `frontend/src/views/user/SettingsView.vue`.
+- **Thay đổi chính**: `updateProfile` chỉ ghi `avatar_url` khi client gửi `avatarUrl`; SettingsView gọi `auth.updateProfile` (store setUser từ response) thay vì gọi thẳng `authApi` rồi ghép object tay; bỏ import `authApi` thừa.
+- **Lý do**: form hồ sơ không gửi `avatarUrl` → `validatePathOrNull(null)` = null → ghi đè NULL vào DB; UI vẫn hiện ảnh vì ghép tay nên lỗi chỉ lộ khi đăng nhập lại.
+- **Ghi chú**: NHAT_KY_LOI thêm L-30 (upload multipart) và L-31. User phải tải lại ảnh 1 lần vì avatar_url cũ đã bị xoá.
+
+## 2026-12-17 — Thay ảnh đại diện thì xoá file ảnh cũ
+
+- **Phạm vi**: `common/util/ImageFileUtil.java`, `core/app/file/service/FileStorageService(.Impl).java`, `core/app/user/service/AuthServiceImpl.java`, `frontend/src/views/user/SettingsView.vue`.
+- **Thay đổi chính**: thêm `FileStorageService.deleteImage(path)` (chỉ xoá `/uploads/yyyy/MM/uuid.ext`, chặn ra ngoài UPLOAD_DIR, lỗi chỉ log warn); `AuthServiceImpl.replaceAvatar` xoá file ảnh cũ sau khi transaction commit (`TransactionSynchronization.afterCommit`); SettingsView chỉ upload khi bấm "Lưu ảnh" (trước đó xem trước bằng `URL.createObjectURL`, revoke khi đổi/rời trang).
+- **Lý do**: mỗi lần đổi ảnh lại thêm 1 file vào `source_code/backend/uploads`, không bao giờ xoá.
+- **Ghi chú**: ảnh tĩnh `/images/...` (seed) không bị xoá. File rác cũ trong uploads phải dọn tay. Ảnh khiếu nại (`ComplaintForm`) vẫn upload ngay khi chọn — chưa đổi.
+
+## 2026-12-17 — Dọn file ảnh rác: khiếu nại + xoá tài khoản
+
+- **Phạm vi**: `file/service/FileStorageService(.Impl).java`, `user/service/AuthServiceImpl.java`, `booking/repo/ComplaintRepo.java`, `admin/service/AdminUserServiceImpl.java`, `frontend/src/components/ComplaintForm/ComplaintForm.vue`.
+- **Thay đổi chính**: thêm `deleteImageAfterCommit` vào `FileStorageService` (gom logic `TransactionSynchronization`, `replaceAvatar` dùng lại); admin xoá user thì xoá avatar + ảnh các khiếu nại của user (`ComplaintRepo.findImageUrlsByBookingIdIn` lấy đường dẫn trước khi xoá dòng); `ComplaintForm` chỉ upload ảnh khi bấm gửi, xem trước bằng blob URL, nút "bỏ ảnh" reset luôn input file.
+- **Lý do**: bỏ form khiếu nại giữa chừng hoặc xoá tài khoản vẫn để lại file trong UPLOAD_DIR.
+- **Ghi chú**: file rác tạo trước thay đổi này vẫn phải dọn tay (dùng câu SELECT UNION các cột ảnh `LIKE '/uploads/%'` để biết file nào còn dùng).

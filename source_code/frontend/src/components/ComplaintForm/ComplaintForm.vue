@@ -27,10 +27,10 @@
 
           <div class="cf-field">
             <span class="cf-label">{{ t.image }} {{ isPaidButPending ? t.imageRequired : t.imageOptional }}</span>
-            <input type="file" accept="image/png,image/jpeg,image/webp" @change="onPickImage" />
-            <div v-if="form.imageUrl" class="cf-preview">
-              <img :src="resolveImageUrl(form.imageUrl)" alt="" />
-              <button type="button" class="cf-link" @click="form.imageUrl = ''">{{ t.removeImage }}</button>
+            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" @change="onPickImage" />
+            <div v-if="imagePreview" class="cf-preview">
+              <img :src="imagePreview" alt="" />
+              <button type="button" class="cf-link" @click="clearImage">{{ t.removeImage }}</button>
             </div>
           </div>
 
@@ -40,7 +40,7 @@
 
           <div class="cf-actions">
             <button type="button" class="cf-btn-ghost" @click="emit('close')">{{ t.cancel }}</button>
-            <button type="submit" class="cf-btn-primary" :disabled="submitting || uploading">
+            <button type="submit" class="cf-btn-primary" :disabled="submitting">
               {{ submitting ? t.submitting : t.submit }}
             </button>
           </div>
@@ -51,13 +51,12 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUiStore } from '@/store/modules/ui'
 import { COMPLAINT_REASON_MAX, COMPLAINT_IMAGE_MAX_BYTES } from '@/constants/businessRules'
 import * as complaintApi from '@/domains/pam/complaint'
 import * as fileApi from '@/domains/pam/file'
-import { resolveImageUrl } from '@/utils/imageUrl'
 
 // BR-20: khách gửi khiếu nại hoàn tiền cho vé của mình. Các loại cho phép do cha tính (types).
 const props = defineProps({
@@ -74,55 +73,65 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const form = ref({
   type: props.types[0],
   reason: '',
-  imageUrl: '',
   claimedAmount: props.booking.totalAmount,
 })
+const fileInput = ref(null)
+const imageFile = ref(null)      // file đã chọn, chỉ upload khi gửi khiếu nại
+const imagePreview = ref('')     // blob: URL xem trước, phải revoke sau khi dùng
 const submitting = ref(false)
-const uploading = ref(false)
 const error = ref('')
 
 const isPaidButPending = computed(() => form.value.type === 'PAID_BUT_PENDING')
 
-// Upload ảnh trước, form chỉ giữ đường dẫn /uploads/... trả về từ backend
-async function onPickImage(e) {
+// Chỉ xem trước tại chỗ; chưa gửi lên server để bỏ form giữa chừng không để lại file thừa trong UPLOAD_DIR
+function onPickImage(e) {
   const file = e.target.files?.[0]
   if (!file) return
   error.value = ''
   if (!IMAGE_TYPES.includes(file.type)) {
     error.value = t.value.imageBadType
-    e.target.value = ''
+    clearImage()
     return
   }
   if (file.size > COMPLAINT_IMAGE_MAX_BYTES) {
     error.value = t.value.imageTooBig
-    e.target.value = ''
+    clearImage()
     return
   }
-  uploading.value = true
-  try {
-    const res = await fileApi.uploadImage(file)
-    form.value.imageUrl = res.data.url
-  } catch (err) {
-    error.value = err.response?.data?.error || t.value.imageBadType
-    e.target.value = ''
-  } finally {
-    uploading.value = false
-  }
+  if (imagePreview.value) URL.revokeObjectURL(imagePreview.value)
+  imageFile.value = file
+  imagePreview.value = URL.createObjectURL(file)
 }
+
+function clearImage() {
+  if (imagePreview.value) URL.revokeObjectURL(imagePreview.value)
+  imagePreview.value = ''
+  imageFile.value = null
+  if (fileInput.value) fileInput.value.value = ''
+}
+
+onUnmounted(() => {
+  if (imagePreview.value) URL.revokeObjectURL(imagePreview.value)
+})
 
 async function submit() {
   error.value = ''
-  if (isPaidButPending.value && !form.value.imageUrl) {
+  if (isPaidButPending.value && !imageFile.value) {
     error.value = t.value.needImage
     return
   }
   submitting.value = true
   try {
+    let imageUrl = null
+    if (imageFile.value) {
+      const res = await fileApi.uploadImage(imageFile.value)
+      imageUrl = res.data.url
+    }
     await complaintApi.createComplaint({
       bookingId: props.booking.bookingId || props.booking.id,
       type: form.value.type,
       reason: form.value.reason,
-      imageUrl: form.value.imageUrl || null,
+      imageUrl,
       claimedAmount: isPaidButPending.value ? form.value.claimedAmount : null,
     })
     emit('submitted')

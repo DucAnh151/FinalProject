@@ -32,7 +32,7 @@
                 <input type="file" accept="image/*" @change="onAvatarChange" />
               </label>
               <button
-                v-if="pendingAvatar"
+                v-if="pendingFile"
                 class="btn-save-avatar"
                 :disabled="savingAvatar"
                 @click="saveAvatar"
@@ -196,11 +196,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
 import UserHeader from '@/components/GlobalHeader/UserHeader.vue'
-import * as authApi from '@/domains/pam/auth'
 import * as paymentApi from '@/domains/pam/payment'
 import * as walletApi from '@/domains/pam/wallet'
 import * as fileApi from '@/domains/pam/file'
@@ -210,37 +209,46 @@ const auth = useAuthStore()
 const ui   = useUiStore()
 
 // ── Avatar ────────────────────────────────────────────────────────────────────
-const pendingAvatar  = ref(null)   // đường dẫn /uploads/... chờ lưu
+const pendingFile    = ref(null)   // file đã chọn, chỉ upload khi bấm "Lưu ảnh"
+const pendingPreview = ref('')     // blob: URL xem trước, phải revoke sau khi dùng
 const savingAvatar   = ref(false)
 const avatarMsg      = ref('')
 const avatarOk       = ref(false)
 
 const avatarPreview = computed(() => {
-  if (pendingAvatar.value) return resolveImageUrl(pendingAvatar.value)
+  if (pendingPreview.value) return pendingPreview.value
   if (auth.user?.avatarUrl) return resolveImageUrl(auth.user.avatarUrl)
   const initial = (auth.user?.fullName || auth.user?.email || 'U')[0].toUpperCase()
   return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="16" fill="%23e85d2f"/><text x="50%" y="56%" text-anchor="middle" font-family="Arial" font-size="36" font-weight="bold" fill="white">${initial}</text></svg>`
 })
 
-async function onAvatarChange(event) {
+// Chỉ xem trước tại chỗ; chưa gửi lên server để chọn rồi đổi ý không để lại file thừa trong UPLOAD_DIR
+function onAvatarChange(event) {
   const file = event.target.files?.[0]
   if (!file) return
   avatarMsg.value = ''
-  try {
-    const res = await fileApi.uploadImage(file)
-    pendingAvatar.value = res.data.url
-  } catch (e) {
-    avatarMsg.value = e.response?.data?.error || 'Lỗi khi tải ảnh lên'
-    avatarOk.value  = false
-  }
+  clearPendingAvatar()
+  pendingFile.value = file
+  pendingPreview.value = URL.createObjectURL(file)
 }
 
+function clearPendingAvatar() {
+  if (pendingPreview.value) URL.revokeObjectURL(pendingPreview.value)
+  pendingPreview.value = ''
+  pendingFile.value = null
+}
+
+onUnmounted(clearPendingAvatar)
+
 async function saveAvatar() {
+  if (!pendingFile.value) return
   avatarMsg.value = ''
   savingAvatar.value = true
   try {
-    await auth.updateAvatar(pendingAvatar.value)
-    pendingAvatar.value = null
+    const res = await fileApi.uploadImage(pendingFile.value)
+    // Backend xoá file ảnh cũ sau khi đổi thành công
+    await auth.updateAvatar(res.data.url)
+    clearPendingAvatar()
     avatarMsg.value = 'Đã cập nhật ảnh đại diện'
     avatarOk.value  = true
   } catch (e) {
@@ -264,16 +272,13 @@ async function saveProfile() {
   profileMsg.value = ''
   savingProfile.value = true
   try {
-    // Chỉ gửi fullName và phone (không gửi email)
-    await authApi.updateProfile({
-      userId:   auth.user.id,
+    // Chỉ gửi fullName và phone (không gửi email) — store nhận user mới từ response
+    // để màn hình hiện đúng dữ liệu đã lưu, không ghép tay dễ lệch với DB
+    await auth.updateProfile({
       fullName: profile.value.fullName,
       phone:    profile.value.phone || null,
       email:    auth.user?.email || null,   // giữ nguyên email cũ
     })
-    // Cập nhật local store
-    const updatedUser = { ...auth.user, fullName: profile.value.fullName, phone: profile.value.phone }
-    auth.setUser(updatedUser)
     profileMsg.value = ui.t.settings.profileOk
     profileOk.value  = true
   } catch (e) {

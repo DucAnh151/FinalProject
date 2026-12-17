@@ -8,5 +8,7 @@ import http from '@/utils/http/axios'
 export const uploadImage = (file) => {
   const body = new FormData()
   body.append('file', file)
-  return http.post('/files/images', body)
+  // Instance mặc định Content-Type JSON → axios sẽ đổi FormData thành JSON; ghi đè để gửi multipart
+  // (trình duyệt tự thêm boundary)
+  return http.post('/files/images', body, { headers: { 'Content-Type': 'multipart/form-data' } })
 }

@@ -12,4 +12,16 @@ public interface FileStorageService {
 
     /** Lưu ảnh từ mảng byte (dùng khi chuyển ảnh base64 cũ); không giới hạn dung lượng. */
     String storeImageBytes(byte[] data);
+
+    /**
+     * Xoá file ảnh cũ khi người dùng thay ảnh khác. Chỉ xoá đường dẫn dạng {@code /uploads/yyyy/MM/uuid.ext};
+     * null, ảnh tĩnh {@code /images/...} hay giá trị lạ đều bỏ qua. Không ném lỗi nếu file đã mất.
+     */
+    void deleteImage(String path);
+
+    /**
+     * Như {@link #deleteImage(String)} nhưng chỉ xoá sau khi transaction hiện tại commit — rollback thì
+     * DB giữ đường dẫn cũ và file vẫn còn. Ngoài transaction thì xoá ngay.
+     */
+    void deleteImageAfterCommit(String path);
 }

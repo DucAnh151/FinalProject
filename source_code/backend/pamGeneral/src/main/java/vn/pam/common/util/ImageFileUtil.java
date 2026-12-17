@@ -37,6 +37,14 @@ public final class ImageFileUtil {
     }
 
     /**
+     * True nếu là ảnh do {@code POST /api/files/images} sinh ({@code /uploads/yyyy/MM/uuid.ext}).
+     * Chỉ những file này mới được phép xoá khỏi UPLOAD_DIR — ảnh tĩnh {@code /images/...} của frontend thì không.
+     */
+    public static boolean isUploadPath(String path) {
+        return path != null && UPLOAD_PATH.matcher(path.trim()).matches();
+    }
+
+    /**
      * Chuẩn hoá đường dẫn ảnh client gửi: null/rỗng → null; chấp nhận {@code /uploads/yyyy/MM/uuid.ext}
      * (do POST /api/files/images sinh) và {@code /images/...} (ảnh tĩnh của frontend). Còn lại (URL ngoài,
      * {@code javascript:}, data URL, {@code ..}) → 400.

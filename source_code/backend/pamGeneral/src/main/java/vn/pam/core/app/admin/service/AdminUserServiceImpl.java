@@ -16,6 +16,7 @@ import vn.pam.core.app.admin.model.*;
 import vn.pam.core.app.booking.repo.BookingRepo;
 import vn.pam.core.app.booking.repo.BookingSeatRepo;
 import vn.pam.core.app.booking.repo.ComplaintRepo;
+import vn.pam.core.app.file.service.FileStorageService;
 import vn.pam.core.app.notification.repo.NotificationRepo;
 import vn.pam.core.app.notification.repo.OtpCodeRepo;
 import vn.pam.core.app.payment.repo.PaymentRepo;
@@ -61,6 +62,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final TripRepo tripRepo;
     private final TripSeatStatusRepo tripSeatStatusRepo;
     private final WalletService walletService;
+    private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
     private final AdminMapper adminMapper;
 
@@ -212,6 +214,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         tripSeatStatusRepo.deleteByLockedByUserId(userId);
         List<Long> bookingIds = bookingRepo.findIdsByUserId(userId);
         if (!bookingIds.isEmpty()) {
+            // Lấy ảnh khiếu nại trước khi xoá dòng, để dọn file trong UPLOAD_DIR sau khi commit
+            complaintRepo.findImageUrlsByBookingIdIn(bookingIds).forEach(fileStorageService::deleteImageAfterCommit);
             // complaints / refunds tham chiếu bookings (và payments) → xoá trước, nếu không FK gây 500
             complaintRepo.deleteByBookingIdIn(bookingIds);
             refundRepo.deleteByBookingIdIn(bookingIds);
@@ -220,6 +224,8 @@ public class AdminUserServiceImpl implements AdminUserService {
             paymentRepo.deleteByBookingIdIn(bookingIds);
             bookingRepo.deleteByUserId(userId);
         }
+        // Ảnh đại diện là file ngoài DB → xoá kèm để thư mục upload không giữ ảnh của tài khoản đã xoá
+        fileStorageService.deleteImageAfterCommit(target.getAvatarUrl());
         userRepo.delete(target);
     }
 

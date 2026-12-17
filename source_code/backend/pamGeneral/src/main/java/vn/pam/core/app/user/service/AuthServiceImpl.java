@@ -10,6 +10,7 @@ import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
 import vn.pam.common.util.ImageFileUtil;
 import vn.pam.config.security.jwt.JwtTokenProvider;
+import vn.pam.core.app.file.service.FileStorageService;
 import vn.pam.core.app.notification.model.OtpRecord;
 import vn.pam.core.app.notification.service.OtpService;
 import vn.pam.core.app.user.entity.User;
@@ -43,6 +44,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserLookup userLookup;
     private final AttemptLimiter attemptLimiter;
     private final OtpService otpService;
+    private final FileStorageService fileStorageService;
 
     @Override
     @Transactional
@@ -109,7 +111,11 @@ public class AuthServiceImpl implements AuthService {
         user.setFullName(sdi.fullName().trim());
         user.setPhoneNumber(phone);
         user.setEmail(email);
-        user.setAvatarUrl(ImageFileUtil.validatePathOrNull(sdi.avatarUrl()));
+        // Ảnh đại diện do PUT /api/auth/avatar quản lý: form hồ sơ không gửi avatarUrl
+        // → không được coi là "xoá ảnh", nếu không ảnh vừa lưu sẽ mất (L-31)
+        if (!isBlank(sdi.avatarUrl())) {
+            replaceAvatar(user, sdi.avatarUrl());
+        }
         return AuthSdo.of(userMapper.toSdo(user));
     }
 
@@ -141,8 +147,21 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthSdo updateAvatar(Long userId, String avatarUrl) {
         User user = userLookup.require(userId);
-        user.setAvatarUrl(ImageFileUtil.validatePathOrNull(avatarUrl));
+        replaceAvatar(user, avatarUrl);
         return AuthSdo.of(userMapper.toSdo(user));
+    }
+
+    /**
+     * Đổi ảnh đại diện và xoá file ảnh cũ trong UPLOAD_DIR để thư mục upload không phình theo mỗi lần đổi ảnh.
+     * Chỉ xoá sau khi transaction commit — rollback thì DB giữ ảnh cũ và file vẫn còn.
+     */
+    private void replaceAvatar(User user, String avatarUrl) {
+        String oldPath = user.getAvatarUrl();
+        String newPath = ImageFileUtil.validatePathOrNull(avatarUrl);
+        user.setAvatarUrl(newPath);
+        if (oldPath != null && !oldPath.equals(newPath)) {
+            fileStorageService.deleteImageAfterCommit(oldPath);
+        }
     }
 
     @Override

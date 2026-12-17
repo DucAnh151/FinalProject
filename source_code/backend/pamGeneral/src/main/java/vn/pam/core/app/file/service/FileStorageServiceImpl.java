@@ -3,6 +3,8 @@ package vn.pam.core.app.file.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import vn.pam.common.constant.BusinessRule;
 import vn.pam.common.exception.BusinessException;
@@ -20,6 +22,9 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class FileStorageServiceImpl implements FileStorageService {
+
+    /** Tiền tố URL phục vụ ảnh (UploadResourceConfig map /uploads/** vào UPLOAD_DIR). */
+    private static final String URL_PREFIX = "/uploads/";
 
     private final Path root;
 
@@ -62,6 +67,42 @@ public class FileStorageServiceImpl implements FileStorageService {
         } catch (IOException e) {
             throw new UncheckedIOException("Không ghi được file ảnh", e);
         }
-        return "/uploads/" + year + "/" + month + "/" + name;
+        return URL_PREFIX + year + "/" + month + "/" + name;
+    }
+
+    @Override
+    public void deleteImageAfterCommit(String path) {
+        if (!ImageFileUtil.isUploadPath(path)) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteImage(path);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteImage(path);
+            }
+        });
+    }
+
+    @Override
+    public void deleteImage(String path) {
+        // Chỉ ảnh upload mới xoá; /images/... là ảnh tĩnh của frontend, không nằm trong UPLOAD_DIR
+        if (!ImageFileUtil.isUploadPath(path)) {
+            return;
+        }
+        Path file = root.resolve(path.trim().substring(URL_PREFIX.length())).normalize();
+        // Chặn ghi/xoá ra ngoài UPLOAD_DIR (tên file là UUID do server sinh nên chỉ là lớp phòng thủ)
+        if (!file.startsWith(root)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            // Xoá ảnh cũ thất bại không được làm hỏng thao tác của người dùng — chỉ còn file thừa
+            log.warn("[FileStorage] Không xoá được ảnh cũ {}: {}", path, e.getMessage());
+        }
     }
 }

@@ -27,6 +27,10 @@ public interface ComplaintRepo extends JpaRepository<Complaint, Long> {
     List<Long> findBookingIdsByStatuses(@Param("bookingIds") Collection<Long> bookingIds,
                                         @Param("statuses") Collection<String> statuses);
 
+    /** Ảnh đính kèm của các khiếu nại theo đơn — lấy trước khi xoá để dọn file trong UPLOAD_DIR. */
+    @Query("select c.imageUrl from Complaint c where c.bookingId in :bookingIds and c.imageUrl is not null")
+    List<String> findImageUrlsByBookingIdIn(@Param("bookingIds") Collection<Long> bookingIds);
+
     /** Xoá khiếu nại theo đơn — dùng khi admin xoá user (khoá ngoại complaints → bookings). */
     @Modifying
     @Query("delete from Complaint c where c.bookingId in :bookingIds")

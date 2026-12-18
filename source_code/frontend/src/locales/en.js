@@ -15,6 +15,8 @@ export default {
     settings:   'Account Settings',
     logout:     'Logout',
     back:       '← Back',
+    collapseMenu: 'Collapse menu',
+    expandMenu:   'Expand menu',
   },
 
   auth: {
@@ -365,16 +367,16 @@ export default {
 
   admin: {
     tabs: {
-      operators:'🏢 Operators',
-      trips:    '🚌 Trips',
-      bookings: '🎫 Bookings',
-      users:    '👤 Users',
-      payments: '💳 Payments',
-      schedules:'🗓 Schedules',
-      notifications:'🔔 Notifications',
-      complaints:'📨 Complaints',
-      policies: '📜 Policies',
-      stats:    '📊 Stats',
+      operators:'Operators',
+      trips:    'Trips',
+      bookings: 'Bookings',
+      users:    'Users',
+      payments: 'Payments',
+      schedules:'Schedules',
+      notifications:'Notifications',
+      complaints:'Complaints',
+      policies: 'Policies',
+      stats:    'Stats',
     },
     search:        'Search',
     operators:     'OPERATORS',

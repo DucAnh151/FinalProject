@@ -16,6 +16,8 @@ export default {
     settings:   'Cài đặt tài khoản',
     logout:     'Đăng xuất',
     back:       '← Quay lại',
+    collapseMenu: 'Thu gọn menu',
+    expandMenu:   'Mở rộng menu',
   },
 
   // Auth
@@ -376,16 +378,16 @@ export default {
 
   admin: {
     tabs: {
-      operators:'🏢 Nhà xe',
-      trips:    '🚌 Chuyến xe',
-      bookings: '🎫 Đặt vé',
-      users:    '👤 Người dùng',
-      payments: '💳 Thanh toán',
-      schedules:'🗓 Lịch chạy',
-      notifications:'🔔 Thông báo',
-      complaints:'📨 Khiếu nại',
-      policies: '📜 Quy định',
-      stats:    '📊 Thống kê',
+      operators:'Nhà xe',
+      trips:    'Chuyến xe',
+      bookings: 'Đặt vé',
+      users:    'Người dùng',
+      payments: 'Thanh toán',
+      schedules:'Lịch chạy',
+      notifications:'Thông báo',
+      complaints:'Khiếu nại',
+      policies: 'Quy định',
+      stats:    'Thống kê',
     },
     search:        'Tìm kiếm',
     operators:     'NHÀ XE',

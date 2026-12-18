@@ -1,14 +1,9 @@
 <template>
   <div class="admin-page">
-    <!-- NAV -->
-    <nav class="navbar">
-      <RouterLink to="/" class="nav-logo">PAM TRAVEL</RouterLink>
-      <div class="nav-links">
-        <button v-for="tab in tabs" :key="tab.key"
-          :class="['tab-btn', { active: activeTab === tab.key }]"
-          @click="switchTab(tab.key)">{{ tab.label }}</button>
-      </div>
-      <div class="nav-user-wrap">
+    <!-- THANH TRÊN: logo về trang chủ (luôn đầy đủ, không thu gọn) + giao diện, ngôn ngữ, tài khoản -->
+    <header class="topbar">
+      <RouterLink to="/" class="nav-logo" title="PAM TRAVEL">PAM TRAVEL</RouterLink>
+      <div class="topbar-right">
         <button class="icon-btn" type="button" :aria-label="ui.t.header.theme" @click="ui.toggleDark()">
           {{ ui.isDark ? '☀' : '◐' }}
         </button>
@@ -27,33 +22,39 @@
           </div>
         </div>
       </div>
-    </nav>
+    </header>
 
-    <!-- STATS ROW -->
-    <div class="stats-row">
-      <div class="stat-card" v-for="s in summaryCards" :key="s.label">
-        <div class="stat-num">{{ s.value }}</div>
-        <div class="stat-label">{{ s.label }}</div>
-      </div>
-    </div>
+    <div class="admin-body">
+      <SideNav :tabs="tabs" :active="activeTab" storage-key="pam_admin_nav_collapsed" @select="switchTab" />
 
-    <!-- TABS CONTENT: mỗi tab là component riêng ở views/admin/tabs/ -->
-    <div class="content">
-      <!-- 6 tab dưới chỉ mount khi mở lần đầu (tải dữ liệu lúc đó), sau đó giữ mounted + v-show để giữ state -->
-      <OperatorsTab v-if="opened.has('operators')" v-show="activeTab === 'operators'" :sync="tripSync"
-        @trips-changed="onTripsChanged" />
-      <TripsTab v-if="opened.has('trips')" v-show="activeTab === 'trips'" :drivers="drivers" :sync="tripSync"
-        @trips-changed="onTripsChanged" />
-      <BookingsTab v-if="opened.has('bookings')" v-show="activeTab === 'bookings'" />
-      <UsersTab v-if="opened.has('users')" v-show="activeTab === 'users'" />
-      <PaymentsTab v-if="opened.has('payments')" v-show="activeTab === 'payments'" />
-      <StatsTab v-if="opened.has('stats')" v-show="activeTab === 'stats'" :active="activeTab === 'stats'" />
+      <div class="admin-main">
+        <!-- STATS ROW -->
+        <div class="stats-row">
+          <div class="stat-card" v-for="s in summaryCards" :key="s.label">
+            <div class="stat-num">{{ s.value }}</div>
+            <div class="stat-label">{{ s.label }}</div>
+          </div>
+        </div>
 
-      <ScheduleTab v-if="activeTab === 'schedules'" :drivers="drivers" />
-      <NotificationTab v-if="activeTab === 'notifications'" />
-      <ComplaintTab v-if="activeTab === 'complaints'" />
-      <PolicyTab v-if="activeTab === 'policies'" />
-    </div><!-- /content -->
+        <!-- TABS CONTENT: mỗi tab là component riêng ở views/admin/tabs/ -->
+        <div class="content">
+          <!-- 6 tab dưới chỉ mount khi mở lần đầu (tải dữ liệu lúc đó), sau đó giữ mounted + v-show để giữ state -->
+          <OperatorsTab v-if="opened.has('operators')" v-show="activeTab === 'operators'" :sync="tripSync"
+            @trips-changed="onTripsChanged" />
+          <TripsTab v-if="opened.has('trips')" v-show="activeTab === 'trips'" :drivers="drivers" :sync="tripSync"
+            @trips-changed="onTripsChanged" />
+          <BookingsTab v-if="opened.has('bookings')" v-show="activeTab === 'bookings'" />
+          <UsersTab v-if="opened.has('users')" v-show="activeTab === 'users'" />
+          <PaymentsTab v-if="opened.has('payments')" v-show="activeTab === 'payments'" />
+          <StatsTab v-if="opened.has('stats')" v-show="activeTab === 'stats'" :active="activeTab === 'stats'" />
+
+          <ScheduleTab v-if="activeTab === 'schedules'" :drivers="drivers" />
+          <NotificationTab v-if="activeTab === 'notifications'" />
+          <ComplaintTab v-if="activeTab === 'complaints'" />
+          <PolicyTab v-if="activeTab === 'policies'" />
+        </div><!-- /content -->
+      </div><!-- /admin-main -->
+    </div><!-- /admin-body -->
   </div>
 </template>
 
@@ -64,6 +65,7 @@ import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
 import * as adminApi from '@/domains/pam/admin'
 import { useFormat } from '@/composables/useFormat'
+import SideNav from '@/components/SideNav/SideNav.vue'
 import OperatorsTab from './tabs/OperatorsTab.vue'
 import TripsTab from './tabs/TripsTab.vue'
 import BookingsTab from './tabs/BookingsTab.vue'
@@ -92,18 +94,16 @@ function closeAdminDropdown() { showAdminDropdown.value = false }
 // ── Tabs ──
 const activeTab = ref('operators')
 const opened = reactive(new Set(['operators']))  // tab đã mở ít nhất 1 lần → đã mount
-const tabs = computed(() => [
-  { key: 'operators', label: ui.t.admin.tabs.operators },
-  { key: 'trips',     label: ui.t.admin.tabs.trips },
-  { key: 'bookings',  label: ui.t.admin.tabs.bookings },
-  { key: 'users',     label: ui.t.admin.tabs.users },
-  { key: 'payments',  label: ui.t.admin.tabs.payments },
-  { key: 'schedules', label: ui.t.admin.tabs.schedules },
-  { key: 'notifications', label: ui.t.admin.tabs.notifications },
-  { key: 'complaints', label: ui.t.admin.tabs.complaints },
-  { key: 'policies', label: ui.t.admin.tabs.policies },
-  { key: 'stats',     label: ui.t.admin.tabs.stats },
-])
+// Icon tách khỏi locales để menu thu gọn chỉ hiện icon; thứ tự key = thứ tự hiển thị
+const TAB_ICONS = {
+  operators: '🏢', trips: '🚌', bookings: '🎫', users: '👤', payments: '💳',
+  schedules: '🗓', notifications: '🔔', complaints: '📨', policies: '📜', stats: '📊',
+}
+const tabs = computed(() => Object.entries(TAB_ICONS).map(([key, icon]) => ({
+  key,
+  icon,
+  label: ui.t.admin.tabs[key],
+})))
 
 // ── Dữ liệu dùng chung giữa tab ──
 const drivers = ref([])  // dropdown gán tài xế (tab Chuyến xe, Lịch chạy)
@@ -111,10 +111,10 @@ const drivers = ref([])  // dropdown gán tài xế (tab Chuyến xe, Lịch ch�
 // Số liệu thẻ tổng quan — lấy từ GET /admin/overview, không phụ thuộc tab nào đã mở
 const overview = reactive({ operatorCount: 0, tripCount: 0, bookingCount: 0, revenue: 0 })
 const summaryCards = computed(() => [
-  { label: ui.t.admin.tabs.operators, value: overview.operatorCount },
-  { label: ui.t.admin.tabs.trips,     value: overview.tripCount },
-  { label: ui.t.admin.tabs.bookings,  value: overview.bookingCount },
-  { label: ui.t.admin.revenue,        value: formatPrice(overview.revenue || 0) },
+  { label: `${TAB_ICONS.operators} ${ui.t.admin.tabs.operators}`, value: overview.operatorCount },
+  { label: `${TAB_ICONS.trips} ${ui.t.admin.tabs.trips}`,         value: overview.tripCount },
+  { label: `${TAB_ICONS.bookings} ${ui.t.admin.tabs.bookings}`,   value: overview.bookingCount },
+  { label: ui.t.admin.revenue,                                    value: formatPrice(overview.revenue || 0) },
 ])
 
 async function loadOverview() {
@@ -157,24 +157,23 @@ async function logout() { await auth.logout(); router.push('/login') }
 </script>
 
 <style scoped>
-.admin-page { min-height: 100vh; background: var(--page-bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
-.navbar {
+.admin-page { display: flex; flex-direction: column; min-height: 100vh; background: var(--page-bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
+.admin-body { display: flex; flex: 1; min-height: 0; }
+
+.nav-logo {
+  font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: #e85d2f;
+  letter-spacing: 2px; text-decoration: none; white-space: nowrap;
+}
+
+/* Khu vực nội dung bên phải; min-width: 0 để bảng rộng không đẩy giãn layout */
+.admin-main { flex: 1; min-width: 0; }
+.topbar {
   background: #0d0d0d;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 2rem; height: 60px;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0 2rem; height: 60px; flex-shrink: 0;
   position: sticky; top: 0; z-index: 100;
 }
-.nav-logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: #e85d2f; letter-spacing: 2px; text-decoration: none; }
-.nav-links { display: flex; gap: 0.25rem; }
-.tab-btn {
-  background: none; border: none; color: #aaa;
-  font-size: 0.85rem; font-weight: 500;
-  padding: 0.4rem 0.9rem; border-radius: 4px;
-  cursor: pointer; transition: all 0.15s; font-family: inherit;
-}
-.tab-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
-.tab-btn.active { color: #e85d2f; background: rgba(232,93,47,0.1); }
-.nav-user-wrap { display: flex; align-items: center; gap: 1rem; }
+.topbar-right { display: flex; align-items: center; gap: 1rem; }
 .nav-user { display: flex; align-items: center; gap: 0.75rem; font-size: 0.82rem; color: #ccc; }
 .role-badge { font-size: 0.7rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 10px; background: rgba(255,255,255,0.08); color: #e85d2f; }
 .btn-logout { background: none; border: 1px solid #444; color: #888; padding: 0.25rem 0.7rem; border-radius: 4px; cursor: pointer; font-size: 0.78rem; transition: all 0.15s; }

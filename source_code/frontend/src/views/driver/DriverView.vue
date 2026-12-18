@@ -1,17 +1,9 @@
 <template>
   <div class="driver-page">
-    <!-- NAV -->
-    <nav class="navbar">
-      <RouterLink to="/" class="nav-logo">PAM TRAVEL</RouterLink>
-      <div class="nav-links">
-        <button :class="['tab-btn', { active: mainView === 'trips' }]" @click="mainView = 'trips'">
-          🚌 {{ ui.t.driver.myTrips }}
-        </button>
-        <button :class="['tab-btn', { active: mainView === 'scanner' }]" @click="mainView = 'scanner'">
-          📷 {{ ui.t.driver.scanner }}
-        </button>
-      </div>
-      <div class="nav-user-wrap">
+    <!-- THANH TRÊN: logo về trang chủ (luôn đầy đủ, không thu gọn) + giao diện, ngôn ngữ, tài khoản -->
+    <header class="topbar">
+      <RouterLink to="/" class="nav-logo" title="PAM TRAVEL">PAM TRAVEL</RouterLink>
+      <div class="topbar-right">
         <!-- Theme toggle -->
         <button class="icon-btn" type="button" :aria-label="ui.t.header.theme" @click="ui.toggleDark()">
           {{ ui.isDark ? '☀' : '◐' }}
@@ -35,11 +27,17 @@
           </div>
         </div>
       </div>
-    </nav>
+    </header>
 
-    <!-- VIEW 1: CHUYẾN CỦA TÔI / VIEW 2: SOÁT VÉ — giữ mounted, chỉ ẩn/hiện để không mất lịch sử soát vé -->
-    <DriverTripList v-show="mainView === 'trips'" @manifest="trip => manifestTrip = trip" @scan="goToScanner" />
-    <TicketScanner v-show="mainView === 'scanner'" :active="mainView === 'scanner'" :trip="scannerTrip" @clear-trip="scannerTrip = null" />
+    <div class="driver-body">
+      <SideNav :tabs="tabs" :active="mainView" storage-key="pam_driver_nav_collapsed" @select="mainView = $event" />
+
+      <div class="driver-main">
+        <!-- VIEW 1: CHUYẾN CỦA TÔI / VIEW 2: SOÁT VÉ — giữ mounted, chỉ ẩn/hiện để không mất lịch sử soát vé -->
+        <DriverTripList v-show="mainView === 'trips'" @manifest="trip => manifestTrip = trip" @scan="goToScanner" />
+        <TicketScanner v-show="mainView === 'scanner'" :active="mainView === 'scanner'" :trip="scannerTrip" @clear-trip="scannerTrip = null" />
+      </div>
+    </div>
 
     <!-- MODAL: MANIFEST HÀNH KHÁCH -->
     <ManifestModal v-if="manifestTrip" :trip="manifestTrip" @close="manifestTrip = null" />
@@ -52,6 +50,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUiStore } from '@/store/modules/ui'
 import NotificationBell from '@/components/NotificationBell/NotificationBell.vue'
+import SideNav from '@/components/SideNav/SideNav.vue'
 import DriverTripList from './components/DriverTripList.vue'
 import TicketScanner from './components/TicketScanner.vue'
 import ManifestModal from './components/ManifestModal.vue'
@@ -71,6 +70,10 @@ const driverAvatarSrc = computed(() => {
 
 // ── Views ──
 const mainView     = ref('trips')
+const tabs = computed(() => [
+  { key: 'trips',   icon: '🚌', label: ui.t.driver.myTrips },
+  { key: 'scanner', icon: '📷', label: ui.t.driver.scanner },
+])
 const scannerTrip  = ref(null)   // chuyến đang soát vé
 const manifestTrip = ref(null)   // chuyến đang xem danh sách hành khách
 
@@ -83,24 +86,18 @@ async function logout() { await auth.logout(); router.push('/login') }
 </script>
 
 <style scoped>
-.driver-page { min-height: 100vh; background: var(--page-bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
-.navbar {
+.driver-page { display: flex; flex-direction: column; min-height: 100vh; background: var(--page-bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
+.driver-body { display: flex; flex: 1; min-height: 0; }
+/* min-width: 0 để bảng/danh sách rộng không đẩy giãn layout */
+.driver-main { flex: 1; min-width: 0; }
+.topbar {
   background: #0d0d0d;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 2.5rem; height: 60px;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0 2.5rem; height: 60px; flex-shrink: 0;
   position: sticky; top: 0; z-index: 100;
 }
-.nav-logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: #e85d2f; letter-spacing: 2px; text-decoration: none; }
-.nav-links { display: flex; gap: 0.25rem; }
-.tab-btn {
-  background: none; border: none; color: #aaa;
-  font-size: 0.85rem; font-weight: 500;
-  padding: 0.4rem 0.9rem; border-radius: 4px;
-  cursor: pointer; transition: all 0.15s; font-family: inherit;
-}
-.tab-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
-.tab-btn.active { color: #e85d2f; background: rgba(232,93,47,0.1); }
-.nav-user-wrap { display: flex; align-items: center; gap: 1rem; }
+.nav-logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: #e85d2f; letter-spacing: 2px; text-decoration: none; white-space: nowrap; }
+.topbar-right { display: flex; align-items: center; gap: 1rem; }
 .nav-user { display: flex; align-items: center; gap: 0.75rem; font-size: 0.82rem; color: #ccc; }
 .role-badge { font-size: 0.7rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 10px; background: rgba(240,165,0,0.2); color: #f0a500; }
 .btn-logout { background: none; border: 1px solid #444; color: #888; padding: 0.25rem 0.7rem; border-radius: 4px; cursor: pointer; font-size: 0.78rem; transition: all 0.15s; }
